@@ -1,0 +1,2155 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Quiz, flashcards, SQL prático e algoritmos para a reta final do ENADE de ADS.">
+<meta name="theme-color" content="#f5f3ef" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#15181a" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="ENADE">
+<title>Reta Final ENADE</title>
+<style>
+/* Layout concept: single-page study app, two modes (Quiz / Flashcards) switched by a segmented
+   control; a centered "session card" holds either the active quiz question or the active
+   flashcard, with category chips above it for filtering/selection. */
+:root{
+  --bg:#f5f3ef;
+  --surface:#ffffff;
+  --surface-alt:#eceae3;
+  --fg:#211f1c;
+  --muted:#6b675f;
+  --border:#ddd8cd;
+  --accent:#2f5d50;
+  --accent-fg:#ffffff;
+  --good:#1f7a4d;
+  --good-bg:#e4f3ea;
+  --bad:#b3432b;
+  --bad-bg:#fbe9e4;
+  --radius:14px;
+  --font-display:'Space Grotesk', 'Segoe UI', sans-serif;
+  --font-body:'Inter', 'Segoe UI', sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#15181a;
+    --surface:#1e2225;
+    --surface-alt:#262b2e;
+    --fg:#eef0ee;
+    --muted:#9aa09c;
+    --border:#333a3d;
+    --accent:#6fb59d;
+    --accent-fg:#0c1512;
+    --good:#7fd9a8;
+    --good-bg:#16352a;
+    --bad:#f0998a;
+    --bad-bg:#3a211d;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#15181a;
+  --surface:#1e2225;
+  --surface-alt:#262b2e;
+  --fg:#eef0ee;
+  --muted:#9aa09c;
+  --border:#333a3d;
+  --accent:#6fb59d;
+  --accent-fg:#0c1512;
+  --good:#7fd9a8;
+  --good-bg:#16352a;
+  --bad:#f0998a;
+  --bad-bg:#3a211d;
+  color-scheme: dark;
+}
+*{box-sizing:border-box;}
+body{
+  background:var(--bg);
+  color:var(--fg);
+  font-family:var(--font-body);
+  padding-left:max(16px, env(safe-area-inset-left,0px));
+  padding-right:max(16px, env(safe-area-inset-right,0px));
+  padding-block:20px 48px;
+  min-height:100%;
+}
+h1,h2,h3,.disp{font-family:var(--font-display); text-wrap:balance;}
+.wrap{max-width:720px; margin:0 auto;}
+header.top{display:flex; flex-direction:column; gap:4px; margin-bottom:14px;}
+header.top .eyebrow{font-size:.72rem; letter-spacing:.09em; text-transform:uppercase; color:var(--muted);}
+header.top h1{font-size:1.5rem; margin:0; line-height:1.15;}
+.countdown{
+  margin-top:8px; display:inline-flex; align-items:baseline; gap:8px;
+  background:var(--surface-alt); border:1px solid var(--border); border-radius:999px;
+  padding:6px 14px; font-size:.85rem; color:var(--muted); width:fit-content;
+}
+.countdown b{font-family:var(--font-display); font-variant-numeric:tabular-nums; color:var(--accent); font-size:1rem;}
+
+.tabs{display:flex; gap:6px; margin:18px 0; background:var(--surface-alt); border:1px solid var(--border); border-radius:999px; padding:4px;}
+.tabs button{
+  flex:1; border:none; background:transparent; color:var(--muted); font-family:var(--font-body);
+  font-weight:600; font-size:.9rem; padding:10px 8px; border-radius:999px; cursor:pointer;
+}
+.tabs button.active{background:var(--accent); color:var(--accent-fg);}
+
+.panel{display:none;}
+.panel.active{display:block;}
+
+.chips{display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px;}
+.chip{
+  border:1px solid var(--border); background:var(--surface); color:var(--fg);
+  border-radius:999px; padding:7px 13px; font-size:.82rem; cursor:pointer;
+  display:flex; align-items:center; gap:6px; min-width:0;
+}
+.chip .dot{width:8px; height:8px; border-radius:50%; flex:none;}
+.chip[aria-pressed="true"]{background:var(--accent); color:var(--accent-fg); border-color:var(--accent);}
+.chip small{color:inherit; opacity:.75; font-variant-numeric:tabular-nums;}
+
+.card{
+  background:var(--surface); border:1px solid var(--border); border-radius:var(--radius);
+  padding:20px; min-width:0;
+}
+.row{display:flex; gap:10px; flex-wrap:wrap; align-items:center;}
+.btn{
+  font-family:var(--font-body); font-weight:600; font-size:.9rem; cursor:pointer;
+  border-radius:999px; padding:11px 20px; border:1px solid var(--accent);
+  background:var(--accent); color:var(--accent-fg);
+}
+.btn.ghost{background:transparent; color:var(--accent);}
+.btn:disabled{opacity:.5; cursor:default;}
+
+/* quiz */
+#q-picker p.hint{color:var(--muted); font-size:.88rem; margin:0 0 12px;}
+.progress-bar{height:6px; border-radius:999px; background:var(--surface-alt); overflow:hidden; margin-bottom:14px;}
+.progress-bar>i{display:block; height:100%; background:var(--accent); width:0%;}
+.q-meta{display:flex; justify-content:space-between; align-items:center; font-size:.78rem; color:var(--muted); margin-bottom:10px;}
+.q-meta .tag{font-weight:600; color:var(--accent);}
+.q-context{color:var(--muted); font-size:.9rem; margin:0 0 10px; line-height:1.45;}
+.q-statements{background:var(--surface-alt); border-radius:10px; padding:12px 14px; margin-bottom:12px; display:flex; flex-direction:column; gap:6px;}
+.q-statements div{font-size:.9rem; line-height:1.45;}
+.q-question{font-weight:600; margin:0 0 14px; line-height:1.4;}
+.options{display:flex; flex-direction:column; gap:8px;}
+.opt{
+  text-align:left; border:1px solid var(--border); background:var(--surface-alt); color:var(--fg);
+  border-radius:10px; padding:12px 14px; font-size:.92rem; cursor:pointer; font-family:var(--font-body);
+  min-width:0; white-space:normal;
+}
+.opt b{font-family:var(--font-display); margin-right:8px;}
+.opt.correct{background:var(--good-bg); border-color:var(--good); color:var(--good);}
+.opt.wrong{background:var(--bad-bg); border-color:var(--bad); color:var(--bad);}
+.opt:disabled{cursor:default;}
+.explain{
+  margin-top:14px; background:var(--surface-alt); border-left:3px solid var(--accent);
+  border-radius:0 10px 10px 0; padding:12px 14px; font-size:.88rem; line-height:1.5; display:none;
+}
+.explain.show{display:block;}
+.q-nav{margin-top:16px; display:flex; justify-content:flex-end;}
+
+.summary b.big{font-family:var(--font-display); font-size:2.2rem; color:var(--accent); font-variant-numeric:tabular-nums;}
+.summary .breakdown{display:flex; flex-direction:column; gap:8px; margin:16px 0;}
+.summary .breakdown .line{display:flex; justify-content:space-between; font-size:.88rem; padding:6px 0; border-bottom:1px solid var(--border);}
+.summary .breakdown .line span.num{font-variant-numeric:tabular-nums; color:var(--muted);}
+
+/* flashcards */
+.fc-stage{perspective:1200px; margin:6px 0 16px;}
+.fc{
+  position:relative; min-height:270px; border-radius:var(--radius); cursor:pointer;
+  transform-style:preserve-3d; transition:transform .5s;
+}
+.fc.flipped{transform:rotateY(180deg);}
+.fc-face{
+  position:absolute; inset:0; backface-visibility:hidden; border-radius:var(--radius);
+  border:1px solid var(--border); padding:22px; display:flex; flex-direction:column;
+  justify-content:center; align-items:center; text-align:center; gap:10px; overflow-y:auto;
+}
+.fc-face.front{background:var(--surface);}
+.fc-face.back{background:var(--surface-alt); transform:rotateY(180deg);}
+.fc-face .label{font-size:.72rem; letter-spacing:.08em; text-transform:uppercase; color:var(--muted);}
+.fc-face .term{font-family:var(--font-display); font-size:1.4rem;}
+.fc-face .eli5{font-size:.95rem; line-height:1.55;}
+.level-toggle{display:flex; gap:6px; margin-top:2px;}
+.level-toggle button{
+  font-family:var(--font-body); font-size:.72rem; font-weight:600; padding:5px 12px;
+  border-radius:999px; border:1px solid var(--border); background:var(--surface); color:var(--muted); cursor:pointer;
+}
+.level-toggle button.active{background:var(--accent); color:var(--accent-fg); border-color:var(--accent);}
+.fc-nav{display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:10px;}
+.fc-nav .count{font-size:.8rem; color:var(--muted); font-variant-numeric:tabular-nums;}
+
+/* sql practico */
+.sql-input{
+  width:100%; min-height:90px; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  font-size:.86rem; padding:12px 14px; border-radius:10px; border:1px solid var(--border);
+  background:var(--surface-alt); color:var(--fg); resize:vertical; margin-top:10px;
+}
+.mini-table-wrap{flex:1; min-width:0;}
+.mini-table-name{font-size:.72rem; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin:0 0 4px;}
+table.mini-table{border-collapse:collapse; font-size:.82rem; width:100%;}
+table.mini-table th,table.mini-table td{border:1px solid var(--border); padding:5px 9px; text-align:left;}
+table.mini-table th{background:var(--surface-alt); font-weight:600;}
+table.mini-table.result{margin-top:12px;}
+table.mini-table i{color:var(--muted); font-style:italic;}
+p.feedback{margin:10px 0 0; font-weight:600; font-size:.9rem;}
+p.feedback.good{color:var(--good);}
+p.feedback.bad{color:var(--bad);}
+.q-context code, .q-question code, .explain code{
+  background:var(--surface-alt); border:1px solid var(--border); border-radius:5px; padding:1px 6px;
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:.85em;
+}
+
+footer.note{margin-top:28px; font-size:.78rem; color:var(--muted); line-height:1.5;}
+</style>
+
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* respeita o notch / barra de status quando instalado como app */
+body{ padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <span class="eyebrow">ADS · Cruzeiro do Sul</span>
+    <h1>Reta Final ENADE</h1>
+    <div class="countdown" id="countdown"></div>
+  </header>
+
+  <div class="tabs">
+    <button id="tab-quiz" class="active" onclick="showPanel('quiz')">Quiz</button>
+    <button id="tab-fc" onclick="showPanel('fc')">Flashcards</button>
+    <button id="tab-sql" onclick="showPanel('sql')">SQL Prático</button>
+    <button id="tab-algo" onclick="showPanel('algo')">Algoritmos</button>
+  </div>
+
+  <section id="panel-quiz" class="panel active"></section>
+  <section id="panel-fc" class="panel"></section>
+  <section id="panel-sql" class="panel"></section>
+  <section id="panel-algo" class="panel"></section>
+
+  <footer class="note">Conteúdo baseado nos 20 eixos do componente específico de ADS e no padrão de questões do ENADE (avalie as afirmações). Seu progresso fica salvo só neste navegador.</footer>
+</div>
+
+<script>
+/* ---------- data ---------- */
+var CATS = {
+  algoritmos:{label:"Algoritmos e Lógica", hue:150},
+  estruturas:{label:"Estruturas de Dados", hue:260},
+  bd:{label:"Banco de Dados", hue:30},
+  engsoft:{label:"Engenharia de Software", hue:200},
+  redes:{label:"Redes e Sist. Distribuídos", hue:0},
+  so:{label:"Arquitetura / SO", hue:320},
+  seguranca:{label:"Segurança da Informação", hue:50},
+  fg:{label:"Formação Geral", hue:170},
+  poo:{label:"Orientação a Objetos", hue:90},
+  ihc:{label:"Interação Humano-Computador", hue:240},
+  estatistica:{label:"Estatística e Análise de Dados", hue:10},
+  gerconfig:{label:"Gerência de Configuração", hue:280},
+  opsoftware:{label:"Operações de Software", hue:60},
+  empreendedorismo:{label:"Empreendedorismo", hue:340},
+  logica:{label:"Lógica Matemática", hue:120}
+};
+
+var QUIZ = [
+// ---- algoritmos ----
+{id:1,cat:"algoritmos",context:"",statements:[],
+ question:"Qual estrutura de repetição garante que o bloco de código seja executado pelo menos uma vez, mesmo que a condição seja falsa desde o início?",
+ options:["for","while","do-while","if-else","switch-case"],correct:2,
+ explain:"O do-while roda o bloco primeiro e só depois checa a condição — como provar a comida antes de perguntar se quer repetir. O while e o for testam a condição antes, então podem nunca executar."},
+{id:2,cat:"algoritmos",context:"Sobre recursividade em algoritmos, avalie as afirmações:",
+ statements:["I. Toda função recursiva precisa de um caso base para evitar chamadas infinitas.",
+             "II. Recursividade sempre é mais eficiente em memória do que a versão iterativa equivalente.",
+             "III. Uma função recursiva chama a si mesma, direta ou indiretamente.",
+             "IV. É impossível implementar recursividade em linguagens que não suportam ponteiros."],
+ question:"É correto apenas o que se afirma em:",
+ options:["I e II.","I e III.","II e IV.","I, II e III.","III e IV."],correct:1,
+ explain:"I e III descrevem recursão corretamente. II é falsa: recursão costuma GASTAR mais memória (cada chamada empilha um novo quadro na pilha), não menos. IV é falsa: recursão não depende de ponteiros, funciona em qualquer linguagem com chamadas de função."},
+{id:3,cat:"algoritmos",context:"",statements:[],
+ question:"Qual a complexidade de tempo (Big-O) de uma busca binária em um vetor ordenado de n elementos?",
+ options:["O(n)","O(n²)","O(log n)","O(1)","O(n log n)"],correct:2,
+ explain:"A cada passo a busca binária descarta metade do vetor — como adivinhar um número entre 1 e 100 sempre perguntando 'é maior ou menor que o meio?'. Isso cresce em log n, bem mais rápido que percorrer tudo (O(n))."},
+{id:4,cat:"algoritmos",context:"Considere o trecho de pseudocódigo: soma = 0; para i de 1 até 3 faça soma = soma + i.",statements:[],
+ question:"Qual o valor final de soma?",
+ options:["3","6","5","1","9"],correct:1,
+ explain:"soma = 0+1+2+3 = 6. É só seguir o laço passo a passo: i=1 → soma=1; i=2 → soma=3; i=3 → soma=6."},
+{id:5,cat:"poo",context:"",statements:[],
+ question:"Em programação orientada a objetos, o princípio que permite que uma subclasse redefina o comportamento de um método herdado da superclasse é chamado de:",
+ options:["Encapsulamento","Herança","Polimorfismo (sobrescrita)","Abstração","Instanciação"],correct:2,
+ explain:"É o polimorfismo por sobrescrita (override): a classe filha reescreve o método com um comportamento próprio. Herança é só 'receber' o método; polimorfismo é poder 'trocá-lo' na classe filha."},
+
+// ---- estruturas ----
+{id:6,cat:"estruturas",context:"",statements:[],
+ question:"Qual estrutura segue o princípio LIFO (o último elemento a entrar é o primeiro a sair)?",
+ options:["Fila","Pilha","Lista encadeada","Árvore binária","Grafo"],correct:1,
+ explain:"Pilha é como uma pilha de pratos: você só tira o de cima, que foi o último colocado. Fila é o oposto (FIFO) — quem chega primeiro, sai primeiro."},
+{id:7,cat:"estruturas",context:"",statements:[],
+ question:"Qual estrutura é ideal para implementar um sistema de atendimento por ordem de chegada?",
+ options:["Pilha","Fila","Árvore","Tabela hash","Pilha de prioridade"],correct:1,
+ explain:"Fila é FIFO (primeiro a entrar, primeiro a sair) — exatamente a lógica de uma fila de banco ou de senha de atendimento."},
+{id:8,cat:"estruturas",context:"Sobre árvores binárias de busca (ABB), avalie as afirmações:",
+ statements:["I. Em uma ABB, o valor do filho esquerdo é sempre menor que o valor do nó pai.",
+             "II. A busca em uma ABB balanceada tem complexidade O(log n) no caso médio.",
+             "III. Toda árvore binária é necessariamente uma árvore binária de busca.",
+             "IV. Uma ABB degenerada (desbalanceada) pode se comportar como uma lista encadeada, com busca O(n)."],
+ question:"É correto apenas o que se afirma em:",
+ options:["I e III.","II e III.","I, II e III.","I, II e IV.","I, III e IV."],correct:3,
+ explain:"I, II e IV descrevem corretamente a ABB. III é a pegadinha: nem toda árvore binária segue a REGRA de ordenação esquerda-menor/direita-maior — só é ABB se seguir essa regra."},
+{id:9,cat:"estruturas",context:"",statements:[],
+ question:"O que caracteriza uma tabela hash (hash table)?",
+ options:["Armazena dados sempre em ordem alfabética automaticamente","Usa uma função para mapear chaves a posições de um vetor, permitindo busca rápida","Só funciona com números inteiros como chave","É sempre implementada com duas listas encadeadas obrigatoriamente","Garante ausência total de colisões, por definição"],correct:1,
+ explain:"A função hash transforma a chave num 'endereço' no vetor — tipo um armário em que você calcula o número da gaveta pelo nome da pessoa, em vez de procurar gaveta por gaveta. Colisões podem acontecer e precisam ser tratadas (ex.: listas encadeadas por gaveta)."},
+{id:10,cat:"estruturas",context:"",statements:[],
+ question:"Qual é a principal vantagem de uma lista encadeada sobre um vetor (array) de tamanho fixo?",
+ options:["Acesso mais rápido a um elemento por índice","Pode crescer dinamicamente sem precisar realocar todo o bloco de memória","Ocupa sempre menos memória que um vetor","Permite busca binária diretamente, sem ordenação","Elimina totalmente a necessidade de percorrer elementos"],correct:1,
+ explain:"Lista encadeada cresce 'encaixando' novos elos sem precisar copiar tudo pra um bloco maior — diferente do vetor, que às vezes precisa ser todo realocado quando enche. Em compensação, perde em acesso direto por índice."},
+
+// ---- bd ----
+{id:11,cat:"bd",context:"",statements:[],
+ question:"Qual comando SQL é usado para recuperar (consultar) dados de uma tabela?",
+ options:["INSERT","UPDATE","SELECT","DELETE","CREATE"],correct:2,
+ explain:"SELECT é o 'me mostra' do SQL. INSERT adiciona, UPDATE altera, DELETE remove, CREATE cria a estrutura (tabela)."},
+{id:12,cat:"bd",context:"",statements:[],
+ question:"O processo de organizar os dados de um banco relacional para reduzir redundância e evitar anomalias de atualização é chamado de:",
+ options:["Indexação","Normalização","Replicação","Particionamento","Desnormalização"],correct:1,
+ explain:"Normalização é separar os dados em tabelas bem organizadas pra não repetir a mesma informação em vários lugares (o que geraria inconsistência se você atualizasse só uma cópia)."},
+{id:13,cat:"bd",context:"Sobre chaves em bancos de dados relacionais, avalie as afirmações:",
+ statements:["I. Uma chave primária identifica unicamente cada registro de uma tabela.",
+             "II. Uma chave estrangeira referencia a chave primária de outra tabela, garantindo integridade referencial.",
+             "III. Uma tabela só pode ter, no máximo, uma chave estrangeira.",
+             "IV. Uma chave primária pode conter valores nulos, desde que únicos."],
+ question:"É correto apenas o que se afirma em:",
+ options:["I e II.","I e III.","II, III e IV.","I, II e III.","I, II, III e IV."],correct:0,
+ explain:"I e II estão certas. III é falsa: uma tabela pode ter várias chaves estrangeiras (ex.: um Pedido referenciando Cliente E Vendedor). IV é falsa: chave primária nunca pode ser nula — é ela que garante que o registro seja único e identificável."},
+{id:14,cat:"bd",context:"",statements:[],
+ question:"Em SQL, qual cláusula filtra grupos resultantes de um GROUP BY (ex.: 'só os grupos com mais de 10 registros')?",
+ options:["WHERE","HAVING","ORDER BY","JOIN","LIMIT"],correct:1,
+ explain:"WHERE filtra linhas ANTES de agrupar; HAVING filtra os GRUPOS já formados. É a diferença clássica de pegadinha de prova de SQL."},
+{id:15,cat:"bd",context:"",statements:[],
+ question:"Qual tipo de JOIN retorna todos os registros da tabela à esquerda, mesmo quando não há correspondência na tabela à direita?",
+ options:["INNER JOIN","RIGHT JOIN","LEFT JOIN","CROSS JOIN","SELF JOIN"],correct:2,
+ explain:"LEFT JOIN mantém TUDO da tabela da esquerda, preenchendo com nulo o que não encontrar correspondência na direita. INNER JOIN só traria o que bate nas duas."},
+
+// ---- engsoft ----
+{id:16,cat:"engsoft",context:"",statements:[],
+ question:"No Scrum, a reunião diária e curta em que a equipe sincroniza o progresso é chamada de:",
+ options:["Sprint Planning","Daily Scrum (Daily Standup)","Sprint Review","Retrospectiva","Backlog Grooming"],correct:1,
+ explain:"A Daily é o 'bom dia, o que eu fiz, o que vou fazer, e o que está travando' — rápida, diária, só pra alinhar o time. As outras cerimônias (Planning, Review, Retro) acontecem só no início/fim da sprint."},
+{id:17,cat:"engsoft",context:"",statements:[],
+ question:"Qual diagrama UML representa a estrutura estática de classes, atributos e relacionamentos de um sistema?",
+ options:["Diagrama de sequência","Diagrama de casos de uso","Diagrama de classes","Diagrama de atividades","Diagrama de componentes"],correct:2,
+ explain:"Diagrama de classes é o 'raio-x' estático do sistema: mostra as classes, seus atributos/métodos e como se relacionam (herança, associação etc). Sequência e atividades mostram comportamento ao longo do tempo, não estrutura."},
+{id:18,cat:"engsoft",context:"Sobre modelos de processo de software, avalie as afirmações:",
+ statements:["I. O modelo Cascata (Waterfall) segue fases sequenciais, com pouca flexibilidade a mudanças de requisito.",
+             "II. Métodos ágeis priorizam entregas incrementais e adaptação a mudanças de requisitos ao longo do projeto.",
+             "III. O modelo Incremental só entrega o sistema completo ao final do projeto, assim como a Cascata.",
+             "IV. Testes de software servem apenas para encontrar erros de sintaxe no código."],
+ question:"É correto apenas o que se afirma em:",
+ options:["I e II.","I, II e III.","II e IV.","I e IV.","I, III e IV."],correct:0,
+ explain:"I e II descrevem bem Cascata e Ágil. III é falsa: o Incremental entrega o sistema EM PARTES funcionais ao longo do projeto — essa é justamente a diferença dele pra Cascata. IV é falsa: testes também encontram erros de lógica e de requisitos, não só sintaxe (que o compilador já pega sozinho)."},
+{id:19,cat:"engsoft",context:"",statements:[],
+ question:"O levantamento e a documentação das necessidades dos usuários e stakeholders de um sistema é atividade de:",
+ options:["Gerência de configuração","Engenharia de requisitos","Testes de aceitação","Implantação","Manutenção corretiva"],correct:1,
+ explain:"Engenharia de requisitos é a etapa de 'descobrir o que o sistema precisa fazer', conversando com quem vai usá-lo, antes de programar."},
+{id:20,cat:"engsoft",context:"",statements:[],
+ question:"Numa história de usuário no formato 'Como [papel], quero [ação], para [benefício]', a parte 'para [benefício]' serve principalmente para:",
+ options:["Definir o banco de dados a ser usado","Explicar o valor/motivação por trás da funcionalidade","Listar os testes unitários necessários","Definir a linguagem de programação a ser usada","Substituir o diagrama de classes do sistema"],correct:1,
+ explain:"O 'para' é o porquê — o valor que aquilo entrega pro usuário. Sem isso, a equipe sabe O QUE fazer mas não entende PRA QUE serve, o que dificulta priorizar e tomar decisões técnicas."},
+
+// ---- redes ----
+{id:21,cat:"redes",context:"",statements:[],
+ question:"Qual protocolo garante entrega confiável e ordenada de pacotes na internet, com controle de erros e retransmissão?",
+ options:["UDP","TCP","IP","ICMP","ARP"],correct:1,
+ explain:"TCP é tipo carta registrada com aviso de recebimento: confirma entrega, reenvia o que se perde, e mantém a ordem certa. UDP é mais 'manda e esquece' — mais rápido, mas sem garantias."},
+{id:22,cat:"redes",context:"",statements:[],
+ question:"No modelo OSI, em qual camada opera o protocolo HTTP?",
+ options:["Física","Enlace","Rede","Transporte","Aplicação"],correct:4,
+ explain:"HTTP é o protocolo que seu navegador usa pra 'pedir' uma página — isso é coisa de aplicação (camada mais alta, mais perto do usuário), não de fios, endereços ou transporte de pacotes."},
+{id:23,cat:"redes",context:"Sobre sistemas distribuídos, avalie as afirmações:",
+ statements:["I. Um sistema distribuído é formado por componentes independentes que se comunicam por troca de mensagens.",
+             "II. A computação em nuvem é um exemplo prático de aplicação de conceitos de sistemas distribuídos.",
+             "III. Sistemas distribuídos eliminam completamente a possibilidade de falhas parciais.",
+             "IV. Escalabilidade horizontal consiste em adicionar mais máquinas para suportar maior carga, em vez de apenas fortalecer uma única máquina."],
+ question:"É correto apenas o que se afirma em:",
+ options:["I e II.","I, II e III.","I, II e IV.","II, III e IV.","I, III e IV."],correct:2,
+ explain:"I, II e IV descrevem bem o tema. III é a pegadinha clássica: sistemas distribuídos na verdade PRECISAM lidar com falhas parciais (uma máquina cair sem derrubar o sistema todo) — eles não eliminam esse risco, convivem com ele."},
+{id:24,cat:"redes",context:"",statements:[],
+ question:"Qual a diferença fundamental entre TCP e UDP?",
+ options:["TCP é mais rápido, porém não confiável; UDP é confiável, porém mais lento","TCP garante entrega e ordem dos pacotes; UDP não garante nem entrega nem ordem, mas é mais rápido","Ambos garantem entrega, mas usam faixas de porta diferentes","UDP só funciona dentro de redes locais, nunca na internet","TCP não utiliza o conceito de porta de comunicação"],correct:1,
+ explain:"É exatamente o contrário da opção A: TCP é o confiável (mais 'burocrático', confirma tudo); UDP é o rápido e solto (usado em streaming/jogos, onde perder um pacotinho não é tão grave quanto travar esperando confirmação)."},
+{id:25,cat:"redes",context:"",statements:[],
+ question:"O que faz um servidor DHCP numa rede?",
+ options:["Traduz nomes de domínio em endereços IP","Atribui automaticamente IP e outros parâmetros de rede aos dispositivos","Filtra pacotes maliciosos de uma rede","Armazena páginas web em cache local","Criptografa todo o tráfego da rede"],correct:1,
+ explain:"DHCP é o 'porteiro' que entrega automaticamente o endereço (IP), a saída (gateway) e as regras da casa (máscara) pra quem entra na rede — sem ele, cada aparelho teria que ser configurado manualmente."},
+
+// ---- so/arquitetura ----
+{id:26,cat:"so",context:"",statements:[],
+ question:"Na arquitetura de Von Neumann, dados e instruções de programa são armazenados:",
+ options:["Em memórias fisicamente separadas e independentes","Na mesma memória, compartilhando o mesmo espaço de armazenamento","Apenas dentro do processador, nunca em memória externa","Apenas em disco rígido, nunca em memória RAM","Apenas em memória cache, nunca em RAM"],correct:1,
+ explain:"A ideia central de Von Neumann é justamente essa: dados e instruções dividem a MESMA memória — diferente da arquitetura Harvard, que separa as duas coisas."},
+{id:27,cat:"so",context:"",statements:[],
+ question:"Qual algoritmo de escalonamento de processos sempre executa primeiro o processo que chegou primeiro à fila, sem interrupção?",
+ options:["Round Robin","FIFO (FCFS)","Prioridade preemptiva","SJF (menor job primeiro)","Multilevel feedback queue"],correct:1,
+ explain:"FIFO/FCFS é 'quem chegou primeiro, é atendido primeiro' — como uma fila de banco sem preferência nenhuma, só ordem de chegada, sem interromper quem já está sendo atendido."},
+{id:28,cat:"so",context:"Sobre gerência de memória em sistemas operacionais, avalie as afirmações:",
+ statements:["I. Memória virtual permite que um processo use mais memória do que a fisicamente disponível, usando o disco como extensão.",
+             "II. Paginação divide a memória em blocos de tamanho fixo (páginas).",
+             "III. Em um sistema com paginação pura, a fragmentação externa deixa de ser um problema relevante.",
+             "IV. Um deadlock ocorre quando dois ou mais processos ficam bloqueados esperando recursos uns dos outros, indefinidamente."],
+ question:"É correto o que se afirma em:",
+ options:["I e II.","I, II e III.","I, III e IV.","II, III e IV.","I, II, III e IV."],correct:4,
+ explain:"As quatro afirmações estão corretas: memória virtual usa disco como 'extensão' da RAM, paginação usa blocos fixos (o que resolve a fragmentação externa, por isso III também é verdadeira), e deadlock é exatamente essa trava circular entre processos."},
+{id:29,cat:"so",context:"",statements:[],
+ question:"O que é uma thread, em comparação a um processo?",
+ options:["Um processo completamente isolado, com seu próprio espaço de memória","Uma unidade de execução mais leve, que compartilha o mesmo espaço de memória do processo que a criou","Um tipo de arquivo executável do sistema operacional","Um dispositivo físico de hardware","Um protocolo de comunicação de rede"],correct:1,
+ explain:"Pense em processo como uma 'casa' (com seu próprio espaço) e threads como 'moradores' dessa casa, dividindo os mesmos cômodos (memória) — por isso são mais leves de criar que um processo novo."},
+{id:30,cat:"so",context:"",statements:[],
+ question:"Qual componente é responsável por armazenar dados temporários de acesso muito rápido, entre o processador e a memória principal (RAM)?",
+ options:["Disco rígido (HD/SSD)","Memória cache","Barramento de dados","Fonte de alimentação","Placa de rede"],correct:1,
+ explain:"Cache é tipo uma 'mesa de trabalho' bem perto do processador, guardando o que ele usa com mais frequência — muito mais rápida que ir buscar na RAM (e MUITO mais rápida que ir no disco)."},
+
+// ---- seguranca ----
+{id:31,cat:"seguranca",context:"",statements:[],
+ question:"Os três pilares clássicos da segurança da informação são:",
+ options:["Velocidade, custo e qualidade","Confidencialidade, integridade e disponibilidade","Hardware, software e rede","Backup, firewall e antivírus","Criptografia, senha e token"],correct:1,
+ explain:"É a famosa tríade CID: Confidencialidade (só quem pode vê), Integridade (dado não foi alterado indevidamente) e Disponibilidade (está acessível quando precisa)."},
+{id:32,cat:"seguranca",context:"",statements:[],
+ question:"O que é um ataque de 'phishing'?",
+ options:["Sobrecarregar um servidor com requisições até derrubá-lo","Tentar enganar o usuário, geralmente por e-mail ou mensagem falsa, para obter dados sensíveis","Interceptar fisicamente cabos de uma rede","Varrer portas abertas de um servidor","Quebrar senha por tentativa e erro (força bruta)"],correct:1,
+ explain:"Phishing é 'pescaria' — manda uma isca (mensagem falsa parecendo legítima, tipo 'seu banco') esperando que a vítima morda e entregue dados sozinha. É engenharia social, não invasão técnica direta."},
+{id:33,cat:"seguranca",context:"Sobre a LGPD (Lei Geral de Proteção de Dados), avalie as afirmações:",
+ statements:["I. A LGPD regula o tratamento de dados pessoais por empresas e órgãos públicos no Brasil.",
+             "II. O consentimento do titular é uma das bases legais possíveis para o tratamento de dados pessoais.",
+             "III. A LGPD se aplica exclusivamente a empresas do setor de tecnologia.",
+             "IV. O titular dos dados tem direito de solicitar a exclusão de seus dados pessoais, respeitadas as exceções legais."],
+ question:"É correto apenas o que se afirma em:",
+ options:["I e II.","I, II e III.","I, II e IV.","II e IV.","I, III e IV."],correct:2,
+ explain:"I, II e IV estão certas. III é a pegadinha: a LGPD vale pra QUALQUER empresa ou órgão que trate dados pessoais, de qualquer setor — mercado, saúde, prefeitura, etc. — não só tecnologia."},
+{id:34,cat:"seguranca",context:"",statements:[],
+ question:"Criptografia simétrica se caracteriza por:",
+ options:["Usar duas chaves diferentes, uma pública e uma privada","Usar a mesma chave tanto para criptografar quanto para descriptografar","Ser matematicamente impossível de quebrar","Ser usada exclusivamente em redes sem fio","Dispensar completamente o uso de qualquer chave"],correct:1,
+ explain:"Simétrica = uma chave só, usada nos dois sentidos — como um cadeado que abre e fecha com a mesma chave. A assimétrica é que usa duas chaves diferentes (pública/privada)."},
+{id:35,cat:"seguranca",context:"",statements:[],
+ question:"Um ataque de negação de serviço (DoS/DDoS) tem como objetivo principal:",
+ options:["Roubar senhas dos usuários do sistema","Tornar um serviço ou sistema indisponível, sobrecarregando-o com tráfego/requisições","Criptografar arquivos da vítima para pedir resgate","Alterar registros DNS de forma maliciosa","Instalar um vírus silenciosamente no sistema"],correct:1,
+ explain:"DoS/DDoS é 'entupir a porta de entrada' com tanta gente (requisições) que ninguém de verdade consegue passar — o objetivo é derrubar o serviço, não roubar dados diretamente."},
+
+// ---- formação geral ----
+{id:36,cat:"fg",context:"Sobre inclusão digital, avalie as afirmações:",
+ statements:["I. O acesso à internet pode ampliar oportunidades educacionais e profissionais.",
+             "II. A exclusão digital afeta de forma desigual diferentes grupos sociais.",
+             "III. A simples distribuição de equipamentos tecnológicos garante, por si só, a inclusão digital plena.",
+             "IV. Políticas públicas de letramento digital podem contribuir para reduzir desigualdades de acesso à tecnologia."],
+ question:"É correto apenas o que se afirma em:",
+ options:["I e II.","I, II e III.","I, II e IV.","II e IV.","I, III e IV."],correct:2,
+ explain:"I, II e IV fazem sentido. III é a armadilha clássica de Formação Geral: palavras como 'simples', 'garante' e 'plena' juntas quase sempre indicam afirmação exagerada — ter o equipamento não resolve sozinho, falta saber usar, ter conexão de qualidade etc."},
+{id:37,cat:"fg",context:"",statements:[],
+ question:"O conceito de 'cidadania digital' está mais diretamente relacionado a:",
+ options:["Apenas ao uso de computadores no ambiente de trabalho","Ao exercício de direitos e deveres no ambiente digital, incluindo uso ético e responsável da tecnologia","À substituição total das relações humanas presenciais","Exclusivamente à criação de senhas seguras","A um tipo específico de documento de identidade"],correct:1,
+ explain:"Cidadania digital é levar pra internet a mesma ideia de direitos/deveres que já temos no mundo físico: respeito, responsabilidade, uso ético — não é só 'saber mexer no computador'."},
+{id:38,cat:"fg",context:"Sobre tecnologia e meio ambiente, avalie as afirmações:",
+ statements:["I. Data centers consomem energia elétrica significativa, o que gera impacto ambiental.",
+             "II. Práticas de TI Verde buscam reduzir o impacto ambiental das tecnologias digitais.",
+             "III. O avanço tecnológico elimina totalmente a necessidade de preocupação ambiental no setor de TI.",
+             "IV. O descarte inadequado de lixo eletrônico pode causar contaminação ambiental."],
+ question:"É correto apenas o que se afirma em:",
+ options:["I e II.","I, II e III.","I, II e IV.","II, III e IV.","I, III e IV."],correct:2,
+ explain:"I, II e IV são afirmações realistas. III cai na mesma armadilha: 'elimina totalmente' é absoluto demais — o avanço tecnológico não torna a preocupação ambiental desnecessária, pelo contrário, reforça a necessidade de práticas sustentáveis."},
+{id:39,cat:"fg",context:"",statements:[],
+ question:"Sobre diversidade e inclusão no mercado de trabalho de tecnologia, é correto afirmar que:",
+ options:["Equipes diversas não trazem nenhum benefício mensurável para as organizações","A diversidade pode contribuir para maior pluralidade de perspectivas na resolução de problemas","Inclusão é um tema irrelevante para empresas do setor de TI","Diversidade e qualidade técnica são sempre inversamente proporcionais","Não existe relação entre diversidade de equipes e inovação"],correct:1,
+ explain:"A ideia central (e bem documentada) é que times com vivências diferentes enxergam ângulos diferentes de um mesmo problema — isso tende a ajudar na hora de encontrar soluções mais completas."},
+{id:40,cat:"fg",context:"Sobre ética e inteligência artificial, avalie as afirmações:",
+ statements:["I. Vieses presentes nos dados de treinamento podem levar sistemas de IA a reproduzir preconceitos já existentes na sociedade.",
+             "II. A transparência de algoritmos é desejável para permitir auditoria e aumentar a confiança nos sistemas automatizados.",
+             "III. Sistemas automatizados são sempre neutros e livres de erro, por serem baseados em cálculos matemáticos.",
+             "IV. A responsabilidade ética pelo uso de IA envolve tanto desenvolvedores quanto as organizações que a implementam."],
+ question:"É correto apenas o que se afirma em:",
+ options:["I e II.","I, II e III.","I, II e IV.","II, III e IV.","I, III e IV."],correct:2,
+ explain:"I, II e IV são posições bem aceitas sobre ética em IA. III é a pegadinha: 'sempre neutros e livres de erro' é a palavra 'sempre' entregando a resposta — sistemas automatizados refletem os dados e escolhas humanas por trás deles, por isso podem errar e ser tendenciosos."},
+
+{id:41,cat:"bd",context:"",statements:[],
+ question:"Qual propriedade ACID garante que uma transação de banco de dados seja executada por completo, ou não seja executada de forma alguma ('tudo ou nada')?",
+ options:["Atomicidade","Consistência","Isolamento","Durabilidade","Normalização"],correct:0,
+ explain:"Atomicidade é o 'tudo ou nada': se uma transferência bancária falhar no meio, o sistema desfaz tudo, como se nada tivesse acontecido — nunca fica 'pela metade' (dinheiro saindo de uma conta sem entrar na outra)."},
+{id:42,cat:"redes",context:"",statements:[],
+ question:"Numa topologia de rede em estrela, como os computadores se conectam entre si?",
+ options:["Diretamente uns aos outros, sem nenhum nó central","Todos conectados a um nó central, que intermedeia toda a comunicação","Em um anel fechado, onde cada nó repassa a mensagem ao próximo","Através de uma única barra de dados compartilhada por todos","Sem nenhuma conexão física, apenas lógica"],correct:1,
+ explain:"Na estrela, tudo passa pelo nó central (geralmente um switch) — é como o saguão de um prédio por onde todo mundo tem que passar pra chegar no apartamento do outro."},
+{id:43,cat:"seguranca",context:"Sobre tipos de backup, avalie as afirmações:",
+ statements:["I. O backup completo copia todos os arquivos de uma unidade, sendo o mais seguro, porém o mais demorado.",
+             "II. O backup diferencial copia as alterações feitas desde o último backup completo.",
+             "III. O backup incremental nunca precisa ser combinado com um backup completo anterior para restaurar os dados.",
+             "IV. Manter cópias de backup em locais diferentes (ex.: nuvem e disco local) reduz o risco de perda de dados."],
+ question:"É correto apenas o que se afirma em:",
+ options:["I e II.","I, II e III.","I, II e IV.","II, III e IV.","I, III e IV."],correct:2,
+ explain:"I, II e IV estão corretas. III é a pegadinha: pra restaurar um backup incremental, você PRECISA do último completo mais toda a cadeia de incrementais — 'nunca precisa' é afirmação absoluta demais, e falsa."},
+
+// ---- orientação a objetos (poo) ----
+{id:44,cat:"poo",context:"",statements:[],
+ question:"O que diferencia uma classe de um objeto, em POO?",
+ options:["Classe é uma instância criada a partir de um objeto","Objeto é o 'molde' e classe é a 'coisa pronta' criada a partir dele","Classe é o molde/projeto; objeto é uma instância concreta criada a partir desse molde","Não há diferença, os termos são sinônimos","Classe só existe em bancos de dados, objeto só em programação"],correct:2,
+ explain:"Classe é a planta/molde (ex.: a classe Carro, definindo que todo carro tem cor, modelo e o método acelerar()). Objeto é a coisa de verdade construída a partir desse molde (ex.: 'meu Fusca azul' é um objeto/instância da classe Carro)."},
+{id:45,cat:"poo",context:"Sobre os pilares da Programação Orientada a Objetos, avalie as afirmações:",
+ statements:["I. Encapsulamento significa esconder os detalhes internos de um objeto, expondo só o que é necessário por meio de métodos públicos.",
+             "II. Herança permite que uma classe filha reaproveite atributos e métodos de uma classe mãe, podendo adicionar ou modificar comportamentos.",
+             "III. Abstração elimina totalmente a necessidade de testar o sistema, já que esconde a complexidade do código.",
+             "IV. Polimorfismo permite que objetos de classes diferentes respondam de formas diferentes a uma mesma chamada de método."],
+ question:"É correto apenas o que se afirma em:",
+ options:["I e II.","I, II e IV.","I, III e IV.","II e III.","I, II, III e IV."],correct:1,
+ explain:"I, II e IV descrevem corretamente encapsulamento, herança e polimorfismo. III é a pegadinha clássica: abstração reduz a complexidade visível, mas não elimina a necessidade de testar o sistema — 'elimina totalmente' é a palavra absoluta que entrega a afirmação falsa."},
+{id:46,cat:"poo",context:"",statements:[],
+ question:"Qual a diferença entre sobrecarga (overload) e sobrescrita (override) de métodos?",
+ options:["São a mesma coisa, apenas nomes diferentes em idiomas diferentes","Sobrecarga cria vários métodos com o mesmo nome mas parâmetros diferentes na mesma classe; sobrescrita redefine, na classe filha, um método já herdado da classe mãe","Sobrecarga só existe em bancos de dados; sobrescrita só existe em POO","Sobrescrita cria vários métodos com o mesmo nome na mesma classe; sobrecarga redefine métodos herdados","Nenhuma das duas envolve herança ou parâmetros"],correct:1,
+ explain:"Sobrecarga (overload) = mesmo nome, parâmetros diferentes, dentro da MESMA classe (ex.: somar(int,int) e somar(double,double)). Sobrescrita (override) = a classe FILHA reescreve um método que já veio herdado da mãe, com a mesma assinatura."},
+{id:47,cat:"poo",context:"",statements:[],
+ question:"Qual a principal diferença entre uma interface e uma classe abstrata, na maioria das linguagens orientadas a objetos?",
+ options:["Interface pode ter atributos com valor e construtor; classe abstrata não pode ter nada implementado","Classe abstrata pode ter métodos com implementação e atributos de estado; interface tradicionalmente só declara 'o que' deve ser implementado, sem guardar estado","Não existe diferença, os dois termos são intercambiáveis em qualquer linguagem","Interface só pode ser usada em bancos de dados relacionais","Classe abstrata não pode ser herdada; interface sim"],correct:1,
+ explain:"Classe abstrata pode misturar métodos prontos com métodos que as filhas são obrigadas a implementar, além de guardar atributos. Interface (no modelo clássico) é mais um 'contrato': define quais métodos a classe que a implementa é obrigada a ter, tradicionalmente sem guardar estado próprio."},
+{id:48,cat:"poo",context:"",statements:[],
+ question:"Em POO, qual situação melhor caracteriza uma relação de composição (em vez de herança)?",
+ options:["Uma classe Gato herda de uma classe Animal","Uma classe Carro possui um objeto Motor como atributo, e o Motor deixa de existir se o Carro for destruído","Uma classe Quadrado herda de uma classe Forma","Uma classe Funcionario herda de uma classe Pessoa","Uma subclasse sobrescreve um método da superclasse"],correct:1,
+ explain:"Composição é uma relação do tipo 'tem um' (o Carro TEM um Motor), geralmente com forte dependência de ciclo de vida — diferente de herança, que é uma relação 'é um' (Gato É UM Animal)."},
+
+// ---- ihc ----
+{id:49,cat:"ihc",context:"",statements:[],
+ question:"O que significa 'usabilidade' de um sistema, em Interação Humano-Computador (IHC)?",
+ options:["A velocidade de processamento do servidor que hospeda o sistema","O quão fácil, eficiente e livre de erros é para uma pessoa usar o sistema pra atingir seus objetivos","A quantidade de funcionalidades disponíveis na tela principal","O número de linguagens de programação usadas no desenvolvimento","A capacidade do sistema de rodar em qualquer sistema operacional"],correct:1,
+ explain:"Usabilidade mede a facilidade, eficiência e satisfação de uso — não tem relação direta com desempenho do servidor nem com a quantidade de funcionalidades. Um sistema pode ter muitos recursos e ainda ser difícil de usar."},
+{id:50,cat:"ihc",context:"Sobre design centrado no usuário, avalie as afirmações:",
+ statements:["I. Consiste em desenvolver o sistema priorizando as necessidades e o comportamento real dos usuários, geralmente a partir de pesquisa e testes com eles.",
+             "II. Dispensa totalmente testes de usabilidade após o lançamento, já que o sistema já foi pensado \"para o usuário\" desde o início.",
+             "III. Pode envolver protótipos e testes com usuários antes mesmo de o sistema ser codificado."],
+ question:"É correto apenas o que se afirma em:",
+ options:["I, apenas.","II, apenas.","I e II.","I e III.","II e III."],correct:3,
+ explain:"I e III descrevem corretamente a prática. II é a pegadinha: pensar no usuário desde o início não dispensa testes de usabilidade depois — pelo contrário, eles continuam essenciais pra validar e refinar o sistema."},
+
+// ---- estatística ----
+{id:51,cat:"estatistica",context:"",statements:[],
+ question:"Em um conjunto de dados com um valor muito fora do padrão (outlier), qual medida de tendência central costuma ser menos afetada por esse valor extremo?",
+ options:["Média","Mediana","Soma total","Desvio padrão","Amplitude"],correct:1,
+ explain:"A mediana olha só a posição central dos dados ordenados, então um valor extremamente alto ou baixo não 'puxa' o resultado como acontece com a média."},
+{id:52,cat:"estatistica",context:"",statements:[],
+ question:"Observou-se que, em uma cidade, o número de sorvetes vendidos e o número de afogamentos em piscinas aumentam juntos durante o verão. O que esse exemplo ilustra?",
+ options:["Que vender sorvete causa afogamentos","Que duas variáveis podem estar correlacionadas sem que uma seja causa da outra","Que afogamentos causam aumento nas vendas de sorvete","Que não existe nenhuma relação estatística entre os dois eventos","Que a amostra utilizada é inválida estatisticamente"],correct:1,
+ explain:"Clássico exemplo de correlação sem causalidade: o calor do verão é a causa comum que faz as duas coisas subirem juntas, mas uma não causa a outra."},
+
+// ---- gerência de configuração ----
+{id:53,cat:"gerconfig",context:"",statements:[],
+ question:"Qual é a principal função de uma ferramenta de controle de versão (como o Git) na gerência de configuração de software?",
+ options:["Compilar o código mais rápido","Registrar o histórico de alterações do código e permitir voltar a versões anteriores","Substituir a necessidade de testes automatizados","Criptografar os dados do banco de dados","Gerenciar apenas a infraestrutura de servidores"],correct:1,
+ explain:"Controle de versão rastreia quem mudou o quê e quando, permitindo reverter e comparar versões — é a base da gerência de configuração de código."},
+{id:54,cat:"gerconfig",context:"",statements:[],
+ question:"O que é uma 'baseline' (linha de base) em gerência de configuração?",
+ options:["Um tipo de teste de performance","Uma versão congelada e oficial de um artefato, usada como referência pra medir mudanças futuras","A primeira linha de código escrita em um projeto","Um conjunto de regras de estilo de código","Um tipo de banco de dados"],correct:1,
+ explain:"Baseline é uma 'foto' aprovada de um artefato (documento, código, etc.) num dado momento, usada depois como ponto de comparação pras próximas versões."},
+
+// ---- operações de software ----
+{id:55,cat:"opsoftware",context:"",statements:[],
+ question:"A cultura DevOps busca principalmente:",
+ options:["Separar ao máximo as equipes de desenvolvimento e operação, pra evitar conflitos","Aproximar desenvolvimento (Dev) e operação (Ops), automatizando entregas e tornando mais rápido e confiável colocar software em produção","Eliminar totalmente a necessidade de testes antes de colocar em produção","Garantir que só a equipe de operação possa alterar código em produção","Substituir completamente o papel dos desenvolvedores por automação"],correct:1,
+ explain:"DevOps é sobre colaboração e automação entre quem desenvolve e quem opera o sistema em produção — o oposto de 'separar ao máximo' as equipes."},
+{id:56,cat:"opsoftware",context:"",statements:[],
+ question:"O que um SLA (Service Level Agreement) normalmente define, na operação de um software?",
+ options:["O código-fonte que pode ser usado no projeto","Os níveis mínimos de serviço combinados com o cliente, como disponibilidade e tempo de resposta, com penalidades se não forem cumpridos","A linguagem de programação obrigatória do projeto","O layout visual da interface do sistema","O número de desenvolvedores na equipe"],correct:1,
+ explain:"SLA é o 'contrato de qualidade' do serviço — define métricas como disponibilidade (ex.: 99,9% do tempo no ar) e o que acontece se a meta não for cumprida."},
+
+// ---- empreendedorismo ----
+{id:57,cat:"empreendedorismo",context:"",statements:[],
+ question:"O que caracteriza um MVP (Produto Mínimo Viável)?",
+ options:["A versão final e completa do produto, com todas as funcionalidades planejadas","A versão mais simples possível do produto que já resolve o problema principal, lançada pra testar e validar com usuários reais","Um protótipo que nunca chega a ser lançado ao público","Um produto feito sem nenhum planejamento prévio","A versão mais cara do produto, com o maior número de recursos"],correct:1,
+ explain:"MVP é sobre lançar rápido com o essencial e aprender com o feedback real dos usuários, só depois investindo em mais funcionalidades — evita gastar meses construindo algo que ninguém quer."},
+{id:58,cat:"empreendedorismo",context:"",statements:[],
+ question:"Em um modelo de negócio do tipo Canvas, a 'proposta de valor' representa:",
+ options:["O valor de mercado da empresa em bolsa de valores","O problema que o cliente tem e que o produto/serviço resolve, e o motivo pelo qual ele escolheria essa solução","O preço final cobrado do cliente","O número de funcionários da empresa","O custo total de produção do produto"],correct:1,
+ explain:"Proposta de valor é o motivo pelo qual o cliente escolhe o seu produto — que problema real ele resolve e por que é melhor que as alternativas."},
+
+// ---- lógica matemática ----
+{id:59,cat:"logica",context:"",statements:[],
+ question:"Na lógica proposicional, a implicação 'SE P ENTÃO Q' (P → Q) só é considerada FALSA quando:",
+ options:["P é falso e Q é falso","P é verdadeiro e Q é verdadeiro","P é verdadeiro e Q é falso","P é falso e Q é verdadeiro","Nunca é falsa"],correct:2,
+ explain:"A implicação só falha quando a 'promessa' não se cumpre: P verdadeiro deveria garantir Q verdadeiro; se P é verdadeiro e Q é falso, a implicação é falsa. Em todos os outros casos (inclusive P falso) ela é considerada verdadeira — o que costuma confundir."},
+{id:60,cat:"logica",context:"",statements:[],
+ question:"Qual é o resultado da expressão lógica (V AND F) OR (NOT F)?",
+ options:["Falso (F)","Verdadeiro (V)","Depende do contexto","Indefinido","Nenhuma das anteriores"],correct:1,
+ explain:"V AND F = F. NOT F = V. F OR V = V. É só resolver primeiro os parênteses, depois o OR."},
+
+{id:61,cat:"bd",context:"",statements:[],
+ question:"Considere a consulta SELECT nome FROM produtos WHERE preco BETWEEN 100 AND 500. Quais preços são retornados?",
+ options:["Apenas preços maiores que 100 e menores que 500","Apenas preços iguais a 100 ou a 500","Preços de 101 a 499, excluindo as pontas","Depende do SGBD, não há regra definida","Preços de 100 a 500, incluindo 100 e 500"],correct:4,
+ explain:"BETWEEN é inclusivo nas duas pontas: equivale a preco >= 100 AND preco <= 500. Essa é a pegadinha clássica — muita gente acha que exclui os extremos."},
+{id:62,cat:"bd",context:"",statements:[],
+ question:"Qual dos nomes abaixo é retornado pela condição WHERE nome LIKE 'A_a%'?",
+ options:["Alberto","Adriana","Ana Paula","Bárbara","André"],correct:2,
+ explain:"O padrão exige: 'A', depois EXATAMENTE um caractere qualquer (_), depois 'a', depois qualquer coisa (%). Ana Paula = A, n, a, ... ✔. Alberto (A,l,b), Adriana (A,d,r) e André (A,n,d) falham no 3º caractere; Bárbara nem começa com A."},
+{id:63,cat:"bd",context:"Sobre as cláusulas WHERE e HAVING em SQL, avalie as afirmações:",
+ statements:["I. WHERE filtra linhas antes do agrupamento; HAVING filtra grupos depois do agrupamento.",
+             "II. A consulta SELECT cliente_id FROM pedidos WHERE COUNT(*) > 2 GROUP BY cliente_id é válida.",
+             "III. É possível usar WHERE e HAVING na mesma consulta.",
+             "IV. HAVING só pode ser usado se a consulta também tiver ORDER BY."],
+ question:"É correto apenas o que se afirma em:",
+ options:["I e II.","I e III.","II e IV.","I, III e IV.","II, III e IV."],correct:1,
+ explain:"I e III estão corretas. II é falsa: o WHERE roda antes do agrupamento e não enxerga funções de agregação — o certo seria HAVING COUNT(*) > 2. IV é falsa: HAVING não depende de ORDER BY."},
+{id:64,cat:"bd",context:"",statements:[],
+ question:"Em um SGBD que segue o padrão SQL (ex.: PostgreSQL), a consulta SELECT categoria, nome, COUNT(*) FROM produtos GROUP BY categoria:",
+ options:["Retorna um produto por categoria, escolhido aleatoriamente","Retorna todos os produtos, sem agrupar","Gera erro, pois COUNT(*) não pode ser usado com GROUP BY","Gera erro, pois nome aparece no SELECT sem função de agregação e não está no GROUP BY","Funciona normalmente e ordena o resultado por nome"],correct:3,
+ explain:"Regra do GROUP BY: toda coluna do SELECT que não está dentro de uma função de agregação precisa estar no GROUP BY. Como cada categoria tem vários nomes, o banco não sabe qual nome mostrar — então dá erro. (Alguns bancos em modo permissivo aceitam e pegam um valor qualquer, mas isso não é o padrão.)"},
+{id:65,cat:"bd",context:"",statements:[],
+ question:"A tabela clientes tem 5 linhas, e 2 delas estão com a coluna telefone em NULL. Qual o resultado de SELECT COUNT(*), COUNT(telefone) FROM clientes?",
+ options:["5 e 5","3 e 3","5 e 3","3 e 5","2 e 5"],correct:2,
+ explain:"COUNT(*) conta todas as linhas (5). COUNT(coluna) conta só as linhas em que aquela coluna NÃO é NULL (3)."},
+{id:66,cat:"bd",context:"",statements:[],
+ question:"A coluna nota de uma tabela tem os valores 8, 6, NULL e 10. Qual o resultado de SELECT AVG(nota)?",
+ options:["8","6","24","NULL, pois existe um valor nulo","7,5"],correct:0,
+ explain:"AVG ignora os NULL: soma 8 + 6 + 10 = 24 e divide por 3 valores não nulos = 8. A pegadinha é dividir por 4 (daria 6) — isso só aconteceria se o NULL fosse tratado como zero."},
+{id:67,cat:"bd",context:"A cliente Ana não tem nenhum pedido. Considere: SELECT c.nome, COUNT(*) FROM clientes c LEFT JOIN pedidos p ON c.id = p.id_cliente GROUP BY c.id, c.nome.",
+ statements:[],
+ question:"Qual valor aparece na contagem da Ana?",
+ options:["0","NULL","Ana não aparece no resultado","A consulta gera erro","1"],correct:4,
+ explain:"O LEFT JOIN mantém a Ana com uma linha cujos campos de pedidos estão em NULL. COUNT(*) conta linhas — e essa linha existe — então dá 1. Para dar 0, o certo seria COUNT(p.id), que ignora o NULL."},
+{id:68,cat:"bd",context:"",statements:[],
+ question:"Qual é a ordem lógica em que o banco de dados processa as cláusulas de uma consulta SELECT?",
+ options:["SELECT → FROM → WHERE → GROUP BY → HAVING → ORDER BY","FROM → GROUP BY → WHERE → HAVING → SELECT → ORDER BY","FROM → WHERE → GROUP BY → HAVING → SELECT → ORDER BY","FROM → WHERE → HAVING → GROUP BY → ORDER BY → SELECT","WHERE → FROM → SELECT → GROUP BY → HAVING → ORDER BY"],correct:2,
+ explain:"Primeiro o banco descobre de onde vêm os dados (FROM), filtra linhas (WHERE), agrupa (GROUP BY), filtra grupos (HAVING), monta as colunas (SELECT) e por fim ordena (ORDER BY). Por isso o WHERE não enxerga apelidos do SELECT, mas o ORDER BY enxerga."},
+{id:69,cat:"bd",context:"",statements:[],
+ question:"Na consulta SELECT DISTINCT cidade, estado FROM clientes, o DISTINCT elimina:",
+ options:["Linhas em que a combinação cidade + estado se repete","Linhas cuja cidade se repete, mesmo com estado diferente","Apenas os valores nulos","Linhas cujo estado se repete","Nada, pois DISTINCT só funciona com uma coluna"],correct:0,
+ explain:"DISTINCT vale para a linha inteira (todas as colunas selecionadas). 'Campinas/SP' e 'Campinas/MG' são combinações diferentes, então as duas aparecem; só some uma linha se a combinação inteira se repetir."},
+{id:70,cat:"bd",context:"Sobre comandos SQL de manipulação e definição de dados, avalie as afirmações:",
+ statements:["I. UPDATE clientes SET cidade = 'SP', sem WHERE, altera a cidade de todos os registros da tabela.",
+             "II. DELETE FROM clientes remove todas as linhas, mas mantém a estrutura da tabela.",
+             "III. DROP TABLE clientes remove apenas os dados, mantendo a tabela vazia.",
+             "IV. INSERT, UPDATE e DELETE são comandos DML; CREATE, ALTER e DROP são comandos DDL."],
+ question:"É correto apenas o que se afirma em:",
+ options:["I e III.","II e IV.","I, II e IV.","I, III e IV.","II, III e IV."],correct:2,
+ explain:"I, II e IV estão corretas. III é falsa: DROP TABLE apaga a tabela inteira (estrutura + dados). Quem apaga só os dados é DELETE (ou TRUNCATE). DML mexe nos dados; DDL mexe na estrutura."},
+{id:71,cat:"bd",context:"",statements:[],
+ question:"O que retorna a consulta SELECT nome FROM produtos WHERE preco > (SELECT AVG(preco) FROM produtos)?",
+ options:["A média de preço dos produtos","Erro, pois não se pode usar SELECT dentro do WHERE","Os produtos com preço igual à média","Os produtos com preço acima da média de todos os produtos","Apenas o produto mais caro"],correct:3,
+ explain:"É uma subconsulta: a consulta de dentro roda primeiro e devolve um único valor (a média). A de fora usa esse valor como se fosse um número comum no WHERE."},
+{id:72,cat:"bd",context:"",statements:[],
+ question:"Sobre uma VIEW (visão) em SQL, é correto afirmar que ela:",
+ options:["Armazena fisicamente uma cópia dos dados, atualizada uma vez por dia","Só pode ser criada a partir de uma única tabela, sem JOIN","Substitui a necessidade de chaves primárias","É um tipo de índice que acelera buscas","É uma tabela virtual definida por uma consulta, que pode ser usada em outras consultas como se fosse uma tabela"],correct:4,
+ explain:"A VIEW é uma consulta salva com nome. Não guarda cópia dos dados (exceto as views materializadas, que são um caso especial) — ela é recalculada sempre que é usada, e pode conter JOINs, filtros e agregações."},
+{id:73,cat:"bd",context:"",statements:[],
+ question:"Em qual situação o uso de apelidos (aliases) de tabela é obrigatório em SQL?",
+ options:["Em toda consulta SELECT","Quando a consulta usa WHERE","Em um SELF JOIN, quando a mesma tabela aparece duas vezes na consulta","Sempre que se usa ORDER BY","Quando a tabela tem chave primária"],correct:2,
+ explain:"Num SELF JOIN a mesma tabela entra duas vezes, então precisa de dois nomes diferentes pra saber de qual 'cópia' vem cada coluna. Nos demais casos o apelido é opcional (só boa prática), embora seja preciso qualificar a coluna quando duas tabelas do JOIN têm colunas com o mesmo nome."},
+{id:74,cat:"bd",context:"Sobre bancos de dados NoSQL, avalie as afirmações:",
+ statements:["I. Bancos orientados a documentos (ex.: MongoDB) costumam representar relações embutindo os dados relacionados dentro do mesmo documento.",
+             "II. NoSQL significa que os dados armazenados não possuem nenhum tipo de relação entre si.",
+             "III. Bancos de grafos, como o Neo4j, são um tipo de NoSQL focado justamente nas relações entre os dados.",
+             "IV. Em bancos NoSQL, a integridade referencial entre documentos é garantida automaticamente, como ocorre com chaves estrangeiras no modelo relacional."],
+ question:"É correto apenas o que se afirma em:",
+ options:["I e IV.","II e III.","I e III.","II e IV.","I, II e III."],correct:2,
+ explain:"I e III estão corretas. II é falsa: as relações existem, só são modeladas de outro jeito (embutindo ou referenciando). IV é falsa: no NoSQL a referência entre documentos normalmente não é garantida pelo banco — fica a cargo da aplicação."},
+{id:75,cat:"bd",context:"",statements:[],
+ question:"O que faz a cláusula ORDER BY categoria ASC, preco DESC?",
+ options:["Ordena todos os produtos pelo preço decrescente, ignorando a categoria","Ordena por categoria decrescente e preço crescente","Gera erro, pois só é permitida uma coluna no ORDER BY","Ordena por categoria crescente e, dentro de cada categoria, por preço decrescente","Ordena por preço e depois por categoria"],correct:3,
+ explain:"A primeira coluna manda; a segunda só desempata. Cada coluna tem seu próprio ASC/DESC — aqui, categorias em ordem crescente e, dentro de cada uma, os produtos do mais caro pro mais barato."}
+];
+
+var FLASHCARDS = [
+ {cat:"redes",term:"DNS",eli5:"É a agenda telefônica da internet: você digita um nome (www.site.com) e o DNS descobre o número (IP) daquele site pra você. Na verdade é mais como um telefonista: consulta a agenda e te devolve a resposta.",tech:"Domain Name System: serviço hierárquico e distribuído que resolve nomes de domínio em endereços IP, permitindo localizar hosts na rede sem memorizar endereços numéricos."},
+ {cat:"redes",term:"DHCP",eli5:"É o porteiro do prédio: quando um aparelho entra na rede, o DHCP já entrega automaticamente o IP dele, a saída (gateway) e as regras da casa (máscara de rede), sem precisar configurar nada na mão.",tech:"Dynamic Host Configuration Protocol: protocolo que atribui automaticamente endereço IP, máscara de sub-rede, gateway padrão e servidores DNS aos hosts que ingressam na rede."},
+ {cat:"redes",term:"VPN",eli5:"Um túnel seguro entre dois pontos distantes. Quem está dentro do túnel conversa protegido, mesmo que o caminho lá fora (a internet pública) não seja seguro.",tech:"Virtual Private Network: cria um túnel criptografado sobre uma rede pública, garantindo confidencialidade e integridade do tráfego entre pontos remotos."},
+ {cat:"redes",term:"Firewall",eli5:"O segurança da porta da rede. O tradicional só olha a 'identidade' de quem entra (endereço/porta); o de aplicação abre a mochila e confere o conteúdo antes de deixar passar.",tech:"Dispositivo ou software que filtra tráfego de rede com base em regras (endereço, porta, protocolo); firewalls de aplicação (camada 7) também inspecionam o conteúdo dos pacotes."},
+ {cat:"redes",term:"Switch",eli5:"O síndico de um prédio: só sabe entregar correspondência DENTRO do mesmo prédio (rede local), usando a etiqueta do apartamento (endereço MAC).",tech:"Equipamento de camada de enlace (camada 2) que encaminha quadros dentro de uma mesma rede local com base no endereço MAC de destino."},
+ {cat:"redes",term:"Roteador",eli5:"O carteiro que leva correspondência ENTRE prédios diferentes (redes diferentes), usando o endereço da rua/cidade (o IP).",tech:"Equipamento de camada de rede (camada 3) que encaminha pacotes entre redes distintas com base no endereço IP de destino, usando tabelas de roteamento."},
+ {cat:"redes",term:"Gateway",eli5:"A porta de saída do seu prédio pro mundo lá fora. Se a porta configurada estiver errada, você fica andando em círculo dentro de casa e nunca sai pra rua.",tech:"Ponto de saída/entrada de uma rede local para outras redes (ex.: a internet); tipicamente implementado pelo roteador padrão configurado nos hosts."},
+ {cat:"redes",term:"TCP",eli5:"Tipo carta registrada: confirma que chegou, reenvia o que se perdeu, mantém a ordem certa. Mais lento, porém confiável.",tech:"Protocolo de transporte orientado a conexão, com controle de fluxo, retransmissão e entrega ordenada e confiável de segmentos."},
+ {cat:"redes",term:"UDP",eli5:"Tipo carta simples, sem aviso de recebimento: manda e não fica esperando confirmação. Mais rápido, porém sem garantia de entrega — bom pra streaming e jogos.",tech:"Protocolo de transporte sem conexão, sem garantias de entrega ou ordem, com menor overhead — indicado para aplicações sensíveis a latência."},
+ {cat:"redes",term:"IPv4",eli5:"O 'bairro antigo' de endereços da internet: números separados por ponto (200.100.50.10). Os números quase acabaram, porque hoje tudo se conecta à internet.",tech:"Protocolo de endereçamento com endereços de 32 bits, em notação decimal pontuada (ex.: 200.100.50.10); espaço de endereçamento esgotável, hoje mitigado por NAT."},
+ {cat:"redes",term:"IPv6",eli5:"O 'bairro novo', gigantesco: endereços com letras e números separados por dois-pontos. Criado porque o IPv4 ficou pequeno demais pro mundo atual.",tech:"Protocolo de endereçamento com endereços de 128 bits, em notação hexadecimal separada por dois-pontos, criado para suprir o esgotamento de endereços do IPv4."},
+
+ {cat:"algoritmos",term:"Variável",eli5:"Uma caixinha com nome, onde você guarda um valor que pode mudar depois — tipo uma gaveta etiquetada 'idade' que hoje tem 20 dentro, mas pode virar 21 amanhã.",tech:"Espaço nomeado de memória que armazena um valor de um dado tipo, podendo ter seu conteúdo alterado durante a execução do programa."},
+ {cat:"algoritmos",term:"Função",eli5:"Uma receita de bolo reutilizável: você dá os ingredientes (parâmetros) e ela devolve o bolo pronto (resultado), sem você ter que reescrever o passo a passo toda vez.",tech:"Bloco de código nomeado e reutilizável que recebe parâmetros de entrada e pode retornar um valor, encapsulando uma unidade de processamento."},
+ {cat:"algoritmos",term:"Recursão",eli5:"Uma função que chama ela mesma pra resolver um pedaço menor do mesmo problema — como espelhos de frente um pro outro, até alguém dizer 'pare aqui' (o caso base).",tech:"Técnica em que uma função invoca a si mesma para resolver subproblemas menores do mesmo problema, exigindo um caso base para encerrar as chamadas."},
+ {cat:"algoritmos",term:"Big-O / Complexidade",eli5:"É uma forma de medir 'quanto esse algoritmo fica mais lento conforme os dados crescem' — tipo comparar se dobrar a fila dobra, quadriplica, ou quase não muda o tempo de espera.",tech:"Notação assintótica que descreve como o tempo de execução ou o uso de memória de um algoritmo cresce em função do tamanho da entrada (ex.: O(n), O(log n), O(n²))."},
+ {cat:"algoritmos",term:"Operador AND (E)",eli5:"Só dá 'sim' se TODAS as condições forem verdadeiras — como pedir permissão pra duas pessoas; se uma disser não, já estraga tudo.",tech:"Operador lógico de conjunção: retorna verdadeiro somente se todos os operandos forem verdadeiros."},
+ {cat:"algoritmos",term:"Operador OR (OU)",eli5:"Dá 'sim' se PELO MENOS UMA condição for verdadeira — mais fácil de agradar, basta uma pessoa dizer sim.",tech:"Operador lógico de disjunção: retorna verdadeiro se pelo menos um dos operandos for verdadeiro."},
+ {cat:"algoritmos",term:"Estrutura de controle (if/while/do-while)",eli5:"São os 'cruzamentos com placa' do algoritmo: o if decide um caminho, o while repete enquanto for verdade, o do-while sempre anda uma vez antes de checar a placa.",tech:"Construções que alteram o fluxo sequencial de execução: condicionais (if/else) desviam o fluxo conforme uma condição; laços (while, do-while, for) repetem um bloco enquanto uma condição se mantiver."},
+
+ {cat:"estruturas",term:"Pilha",eli5:"Pilha de pratos: só tira o de cima, que foi o último colocado (LIFO).",tech:"Estrutura de dados linear com disciplina LIFO (Last In, First Out): inserção e remoção ocorrem sempre pela mesma extremidade (topo)."},
+ {cat:"estruturas",term:"Fila",eli5:"Fila de banco: quem chega primeiro é atendido primeiro (FIFO).",tech:"Estrutura de dados linear com disciplina FIFO (First In, First Out): inserção ocorre no final e remoção no início."},
+ {cat:"estruturas",term:"Lista encadeada",eli5:"Uma corrente de elos: cada elo (nó) aponta pro próximo. Fácil de crescer, mas pra achar o elo do meio você precisa andar elo por elo.",tech:"Estrutura de dados composta por nós ligados por referências (ponteiros), permitindo inserção/remoção eficiente, mas acesso sequencial, sem índice direto."},
+ {cat:"estruturas",term:"Árvore binária",eli5:"Uma estrutura em 'galhos', onde cada ponto (nó) tem no máximo dois filhos — ótima pra buscas rápidas quando está organizada (ABB).",tech:"Estrutura hierárquica em que cada nó possui no máximo dois filhos; quando ordenada (ABB), permite buscas, inserções e remoções em tempo O(log n) no caso balanceado."},
+ {cat:"estruturas",term:"Tabela hash",eli5:"Um armário em que você calcula o número da gaveta pelo nome da pessoa (função hash), em vez de abrir gaveta por gaveta procurando.",tech:"Estrutura que mapeia chaves a posições de um vetor por meio de uma função hash, viabilizando busca, inserção e remoção em tempo médio O(1)."},
+
+ {cat:"bd",term:"Chave primária",eli5:"O 'CPF' da linha da tabela: identifica aquele registro de forma única, nunca se repete e nunca fica em branco.",tech:"Atributo (ou conjunto de atributos) que identifica unicamente cada tupla de uma relação; por definição, não admite valores nulos nem duplicados."},
+ {cat:"bd",term:"Chave estrangeira",eli5:"Um 'link' de uma tabela apontando pra chave primária de outra — é o que conecta, por exemplo, um Pedido ao Cliente que fez o pedido.",tech:"Atributo que referencia a chave primária de outra relação (ou da mesma), implementando um relacionamento e garantindo integridade referencial."},
+ {cat:"bd",term:"Normalização",eli5:"Organizar os dados em tabelas separadas pra não repetir a mesma informação em vários lugares — assim, se precisar corrigir algo, corrige só uma vez.",tech:"Processo de decomposição de relações em formas normais sucessivas (1FN, 2FN, 3FN...) para eliminar redundâncias e anomalias de inserção, atualização e exclusão."},
+ {cat:"bd",term:"JOIN",eli5:"Juntar informações de duas tabelas numa consulta só — tipo juntar a lista de Pedidos com a lista de Clientes pra ver o nome de quem comprou.",tech:"Operação relacional que combina tuplas de duas ou mais tabelas com base em uma condição de correspondência entre colunas."},
+ {cat:"bd",term:"Índice (index)",eli5:"É o 'sumário do livro' da tabela: em vez de ler página por página pra achar um assunto, você vai direto na página certa.",tech:"Estrutura auxiliar (geralmente árvore B ou hash) que acelera operações de busca em uma tabela, ao custo de espaço adicional e overhead em escritas."},
+
+ {cat:"engsoft",term:"Scrum / Sprint",eli5:"Scrum organiza o trabalho em blocos de tempo fixos (sprints, tipo 2 semanas), com reuniões curtas pra planejar, acompanhar e revisar o que foi feito.",tech:"Framework ágil de gestão em que o trabalho é organizado em iterações de duração fixa (sprints), com eventos como planejamento, reuniões diárias e retrospectiva."},
+ {cat:"engsoft",term:"UML",eli5:"Um conjunto de 'plantas de desenho' padronizadas pra representar um sistema antes de construir — como uma planta de arquitetura antes de erguer a casa.",tech:"Unified Modeling Language: notação padronizada para modelar estrutura (ex.: diagrama de classes) e comportamento (ex.: diagrama de sequência, casos de uso) de um sistema."},
+ {cat:"engsoft",term:"Requisito",eli5:"Uma necessidade que o sistema precisa atender, descrita antes de programar — 'o sistema precisa permitir login por e-mail', por exemplo.",tech:"Especificação de uma capacidade ou restrição que o sistema deve atender; classificam-se em funcionais (o que o sistema faz) e não funcionais (qualidades, como desempenho e segurança)."},
+ {cat:"engsoft",term:"Teste de software",eli5:"Verificar se o programa faz o que deveria fazer, encontrando erros antes que o usuário final encontre.",tech:"Atividade sistemática de verificação e validação que busca identificar defeitos e assegurar que o sistema atende aos requisitos especificados."},
+ {cat:"engsoft",term:"CI/CD",eli5:"Uma esteira automática que testa e entrega o código toda vez que alguém faz uma mudança — menos trabalho manual, entregas mais frequentes e seguras.",tech:"Integração Contínua e Entrega/Implantação Contínua: práticas que automatizam build, testes e implantação a cada mudança de código, reduzindo o tempo entre desenvolvimento e produção."},
+
+ {cat:"so",term:"Processo x Thread",eli5:"Processo é como uma casa inteira, com seu próprio espaço. Threads são moradores dessa casa, dividindo os mesmos cômodos (memória) — por isso são mais leves de criar.",tech:"Processo é uma unidade de execução com espaço de memória próprio e isolado; threads são unidades de execução mais leves que compartilham o mesmo espaço de endereçamento de um processo."},
+ {cat:"so",term:"Memória virtual",eli5:"Um truque em que o computador 'empresta' espaço do disco pra fingir que tem mais memória RAM do que realmente tem.",tech:"Técnica que usa espaço em disco para simular memória RAM adicional, por meio de paginação/segmentação, permitindo executar processos maiores que a memória física disponível."},
+ {cat:"so",term:"Deadlock",eli5:"Dois processos travados, cada um esperando o outro soltar algo — como duas pessoas numa porta estreita, cada uma esperando a outra passar primeiro, e nenhuma se move.",tech:"Impasse em que dois ou mais processos ficam bloqueados indefinidamente, cada um aguardando um recurso retido pelo outro (exclusão mútua, posse e espera, não preempção e espera circular)."},
+ {cat:"so",term:"Máquina Virtual (VM)",eli5:"Construir uma casinha de brinquedo completa (com paredes e telhado próprios) dentro da sua casa de verdade — um sistema operacional inteiro rodando dentro de outro computador.",tech:"Ambiente de execução que emula um computador completo, incluindo seu próprio sistema operacional convidado, sobre um hypervisor."},
+ {cat:"so",term:"Container",eli5:"Mais como montar uma barraca dentro da mesma casa: usa a estrutura que já existe (o kernel do sistema hospedeiro) e só traz o que é diferente. Monta e desmonta bem mais rápido que uma VM.",tech:"Unidade de virtualização em nível de sistema operacional que compartilha o kernel do hospedeiro, isolando apenas processos, sistema de arquivos e dependências da aplicação."},
+ {cat:"so",term:"Hypervisor",eli5:"O 'gerente de obras' que organiza e separa as casinhas de brinquedo (VMs) dentro do mesmo terreno (computador físico).",tech:"Camada de software que cria e gerencia máquinas virtuais, alocando recursos físicos do hospedeiro entre elas (tipo 1: bare-metal; tipo 2: sobre um SO hospedeiro)."},
+ {cat:"so",term:"Kernel",eli5:"O 'esqueleto' do sistema operacional, que gerencia o acesso ao hardware. Containers compartilham esse esqueleto com a casa principal; VMs constroem um esqueleto novo pra cada uma.",tech:"Núcleo do sistema operacional, responsável por gerenciar processos, memória e acesso ao hardware; é o componente compartilhado pelos containers de um mesmo hospedeiro."},
+
+ {cat:"seguranca",term:"CID (Confid./Integr./Disponib.)",eli5:"Os três pilares da segurança: só quem pode vê (confidencialidade), ninguém mexeu sem permissão (integridade), e está lá quando você precisa (disponibilidade).",tech:"Tríade clássica da segurança da informação: Confidencialidade (acesso restrito a quem é autorizado), Integridade (dados não alterados indevidamente) e Disponibilidade (acesso garantido quando necessário)."},
+ {cat:"seguranca",term:"Criptografia simétrica",eli5:"Um cadeado que abre e fecha com a MESMA chave — simples, mas a chave precisa ser compartilhada com cuidado.",tech:"Esquema criptográfico em que a mesma chave é usada para cifrar e decifrar a mensagem, exigindo canal seguro para distribuição da chave."},
+ {cat:"seguranca",term:"Criptografia assimétrica",eli5:"Duas chaves diferentes: uma pública (que todo mundo pode usar pra te mandar mensagem trancada) e uma privada (só você tem, pra abrir).",tech:"Esquema criptográfico que usa um par de chaves matematicamente relacionadas — uma pública (distribuível) e uma privada (mantida em sigilo)."},
+ {cat:"seguranca",term:"Phishing",eli5:"Uma 'pescaria': manda uma isca (mensagem falsa parecendo legítima) esperando que a vítima morda e entregue dados sozinha.",tech:"Ataque de engenharia social que induz a vítima a fornecer informações sensíveis por meio de comunicações fraudulentas que simulam fontes legítimas."},
+ {cat:"seguranca",term:"LGPD",eli5:"A lei brasileira que diz como empresas e órgãos públicos podem (e não podem) usar os seus dados pessoais.",tech:"Lei Geral de Proteção de Dados (Lei 13.709/2018): regula o tratamento de dados pessoais por pessoas físicas e jurídicas, públicas ou privadas, estabelecendo direitos ao titular dos dados."},
+ {cat:"seguranca",term:"DDoS",eli5:"Entupir a porta de entrada de um site com tanta gente/tráfego de uma vez que ninguém de verdade consegue passar.",tech:"Distributed Denial of Service: ataque que satura os recursos de um serviço com tráfego originado de múltiplas fontes simultâneas, tornando-o indisponível."},
+ {cat:"seguranca",term:"Backup completo / diferencial / incremental",eli5:"Completo copia tudo (mais seguro, mais demorado). Diferencial copia tudo que mudou desde o último completo. Incremental copia só o que mudou desde o último backup (de qualquer tipo) — é o mais rápido, mas pra restaurar precisa de toda a cadeia até o último completo.",tech:"Completo copia a totalidade dos dados; diferencial copia tudo que mudou desde o último completo; incremental copia apenas o que mudou desde o último backup de qualquer tipo, exigindo toda a cadeia para restauração."},
+ {cat:"seguranca",term:"Autenticidade (o 'A' extra da segurança)",eli5:"Além de Confidencialidade, Integridade e Disponibilidade (CID), alguns materiais somam a Autenticidade — garantir que a pessoa é mesmo quem diz ser (ex.: assinatura digital, biometria). Vira o mnemônico CIDA.",tech:"Propriedade de segurança que garante que a identidade de um usuário, sistema ou dado é genuína e não foi forjada; soma-se à tríade CID, formando o modelo CIDA."},
+ {cat:"bd",term:"ACID (transações de banco de dados)",eli5:"As 4 garantias de uma transação: Atomicidade (tudo ou nada, não executa pela metade), Consistência (o banco sai de um estado válido pra outro estado válido), Isolamento (uma transação não vê a bagunça de outra rodando ao mesmo tempo) e Durabilidade (depois de confirmada, não se perde nem com queda de energia).",tech:"Conjunto de propriedades que garantem a confiabilidade de transações em bancos de dados: Atomicidade, Consistência, Isolamento e Durabilidade."},
+ {cat:"bd",term:"NoSQL e Teorema CAP",eli5:"NoSQL é banco de dados sem tabelas fixas, feito pra crescer rápido (ex.: MongoDB). O Teorema CAP diz que um sistema distribuído só consegue garantir 2 de 3 coisas ao mesmo tempo: Consistência, Disponibilidade e Tolerância a Partição — nunca as três juntas com perfeição.",tech:"NoSQL designa bancos não relacionais, voltados a escalabilidade e esquemas flexíveis. O Teorema CAP afirma que um sistema distribuído só pode garantir simultaneamente duas das três propriedades: Consistência, Disponibilidade e Tolerância a Partição."},
+ {cat:"redes",term:"Topologias de rede",eli5:"É o 'desenho' de como os computadores se ligam: Estrela (todo mundo fala com um nó central), Anel (cada um repassa pro vizinho, formando um círculo), Barramento (todos dividem um único cabo) e Malha (vários caminhos entre os nós, útil pra redundância).",tech:"Arranjo físico/lógico das conexões entre nós: estrela (nó central concentrador), anel (conexão circular sequencial), barramento (meio compartilhado único) e malha (múltiplos caminhos redundantes)."},
+ {cat:"redes",term:"Simplex / Half-duplex / Full-duplex",eli5:"Simplex é mão única (só A fala, B só escuta, tipo rádio AM). Half-duplex é via dupla, mas um de cada vez (tipo rádio de walkie-talkie). Full-duplex é os dois falando ao mesmo tempo (tipo uma ligação de telefone normal).",tech:"Modos de transmissão: simplex é unidirecional; half-duplex é bidirecional, porém alternado; full-duplex é bidirecional simultâneo."},
+ {cat:"redes",term:"PAN, LAN, MAN, WAN",eli5:"É o tamanho da rede, do menor pro maior: PAN é bem pertinho (fone Bluetooth no celular), LAN é sua casa/escritório, MAN cobre uma cidade, e WAN cobre um país ou o mundo (a própria internet).",tech:"Classificação de redes por abrangência: PAN (pessoal, poucos metros), LAN (local, um edifício), MAN (metropolitana, uma cidade) e WAN (geograficamente ampla, ex.: a internet)."},
+ {cat:"redes",term:"Hub (x Switch)",eli5:"O hub é o 'switch burro': manda a mensagem pra TODO MUNDO ligado nele, mesmo que seja só pra um. O switch é mais esperto, manda só pra quem deveria receber.",tech:"Hub opera na camada física, retransmitindo o sinal recebido para todas as portas (domínio de colisão único); switch opera na camada de enlace e encaminha seletivamente com base no endereço MAC."},
+ {cat:"bd",term:"Redundância controlada x não controlada",eli5:"Controlada: o sistema SABE que o dado está repetido em mais de um lugar e garante que as cópias fiquem sempre iguais — é o que acontece numa desnormalização bem feita, de propósito. Não controlada: ninguém cuida da sincronia, fica por conta de quem usa o banco manter tudo batendo manualmente — é o cenário de banco mal projetado, cheio de anomalia.",tech:"Na redundância controlada, o SGBD/aplicação garante consistência entre cópias duplicadas (desnormalização intencional); na não controlada, a sincronia depende de processos manuais, sujeitos a anomalias."},
+ {cat:"bd",term:"WHERE com AND/OR/BETWEEN/IN/LIKE",eli5:"São os jeitos de filtrar linha por linha: AND exige as duas condições, OR aceita qualquer uma das duas, BETWEEN pega uma faixa de valores ('entre 10 e 20'), IN pega uma lista de opções ('é um desses nomes'), e LIKE pega um pedaço do texto ('começa com...', usando % no lugar do que varia).",tech:"Operadores lógicos e de comparação do WHERE: AND/OR combinam predicados; BETWEEN testa um intervalo fechado; IN testa pertencimento a um conjunto de valores; LIKE testa casamento de padrão textual, com '%' (qualquer sequência) e '_' (um caractere) como coringas."},
+ {cat:"bd",term:"GROUP BY",eli5:"Agrupa as linhas que têm o mesmo valor numa coluna (tipo todas as compras do mesmo cliente) pra depois você poder somar, contar ou tirar a média de cada grupo separadamente.",tech:"Cláusula que particiona o conjunto de resultados em grupos com base nos valores de uma ou mais colunas, sobre os quais as funções de agregação são então calculadas."},
+ {cat:"bd",term:"Funções de agregação (COUNT, SUM, AVG, MIN, MAX)",eli5:"São contas que resumem várias linhas num número só: COUNT conta quantas linhas tem, SUM soma um valor, AVG tira a média, MIN pega o menor e MAX pega o maior.",tech:"Funções que operam sobre um conjunto de linhas (um grupo, ou a tabela toda) e retornam um único valor escalar: COUNT (contagem), SUM (soma), AVG (média), MIN (mínimo) e MAX (máximo)."},
+ {cat:"bd",term:"HAVING",eli5:"É um 'WHERE', só que pra depois de agrupar: o WHERE filtra linha por linha ANTES de juntar em grupos, e não consegue enxergar coisa tipo 'soma do grupo'. O HAVING entra DEPOIS do GROUP BY e filtra os grupos já prontos — por isso ele consegue usar COUNT(*), SUM(...) etc na condição.",tech:"Cláusula que filtra os grupos resultantes do GROUP BY com base em condições sobre funções de agregação, aplicada após o agrupamento — diferente do WHERE, que filtra tuplas individuais antes do agrupamento e não pode referenciar agregações."},
+ {cat:"bd",term:"ORDER BY",eli5:"Define em que ordem as linhas aparecem no resultado: ASC é do menor pro maior (ou A-Z), DESC é do maior pro menor (ou Z-A). Sem ORDER BY, a ordem das linhas não é garantida.",tech:"Cláusula que ordena as linhas do resultado final por uma ou mais colunas, em ordem ascendente (ASC, padrão) ou descendente (DESC)."},
+ {cat:"bd",term:"DISTINCT",eli5:"Tira as linhas repetidas do resultado, olhando tudo que foi selecionado. Se duas linhas ficarem idênticas depois do SELECT, só uma sobrevive.",tech:"Palavra-chave que elimina tuplas duplicadas do conjunto de resultados, considerando a combinação de todas as colunas projetadas."},
+ {cat:"bd",term:"Subconsulta (subquery)",eli5:"Uma consulta SQL dentro de outra — primeiro roda a de dentro, pega o resultado dela, e usa esse resultado na consulta de fora (tipo 'me dá os clientes cujo id está na lista de quem comprou mais de R$500').",tech:"Consulta aninhada dentro de outra instrução SQL (no SELECT, FROM, WHERE ou HAVING), cujo resultado é usado pela consulta externa — pode retornar um valor escalar, uma lista ou uma tabela."},
+ {cat:"bd",term:"INSERT INTO",eli5:"É o comando pra adicionar uma linha nova numa tabela — tipo cadastrar um cliente novo.",tech:"Instrução DML que insere uma ou mais novas tuplas em uma relação, especificando os valores para as colunas desejadas."},
+ {cat:"bd",term:"UPDATE",eli5:"É o comando pra mudar o valor de uma ou mais linhas que já existem — tipo corrigir o telefone de um cliente. Sempre use WHERE junto, senão ele atualiza a tabela INTEIRA!",tech:"Instrução DML que modifica os valores de colunas em tuplas existentes que satisfazem a condição do WHERE; a ausência de WHERE afeta todas as tuplas da relação."},
+ {cat:"bd",term:"DELETE",eli5:"É o comando pra apagar linha(s) de uma tabela. Assim como o UPDATE, sem WHERE ele apaga a tabela toda — é o comando mais perigoso do grupo.",tech:"Instrução DML que remove tuplas de uma relação que satisfazem a condição do WHERE; sem WHERE, remove todas as tuplas (mas mantém a estrutura da tabela, diferente de DROP TABLE)."},
+ {cat:"bd",term:"CREATE TABLE e restrições (NOT NULL, UNIQUE, CHECK)",eli5:"CREATE TABLE é o comando que desenha a tabela do zero, definindo as colunas e seus tipos. As restrições são regras extras: NOT NULL obriga a preencher aquele campo, UNIQUE não deixa repetir valor, e CHECK exige que o valor passe num teste (tipo 'idade >= 0').",tech:"CREATE TABLE é a instrução DDL que define a estrutura de uma relação (colunas, tipos, chaves). Restrições de integridade adicionais incluem NOT NULL (obrigatoriedade), UNIQUE (unicidade) e CHECK (validação de uma condição booleana sobre o valor)."},
+ {cat:"bd",term:"VIEW (visão)",eli5:"Uma 'consulta salva com nome' que você pode tratar como se fosse uma tabela — toda vez que você usa a view, ela roda a consulta de novo por trás dos panos, sem guardar os dados duplicados em nenhum lugar.",tech:"Relação virtual definida por uma consulta armazenada; não materializa os dados fisicamente (salvo views materializadas), sendo recalculada a cada acesso, e pode ser usada como se fosse uma tabela comum em outras consultas."},
+
+ {cat:"fg",term:"Ética, democracia e direitos",eli5:"Cobra reflexão sobre direitos humanos e cidadania frente à tecnologia — tipo 'é ético vigiar funcionários com IA sem avisar?'. A prova testa se você reconhece quando um direito está sendo violado.",tech:"Eixo que avalia a capacidade de refletir criticamente sobre direitos fundamentais, cidadania e dilemas éticos decorrentes do desenvolvimento e uso de tecnologias."},
+ {cat:"fg",term:"Estado e trabalho",eli5:"Fala do papel do Estado (políticas públicas, regulação) e das mudanças no mundo do trabalho — automação tirando tarefas repetitivas e abrindo demanda por requalificação profissional.",tech:"Eixo que aborda o papel regulador do Estado e as transformações nas relações de trabalho decorrentes da automação e da digitalização dos processos produtivos."},
+ {cat:"fg",term:"Educação",eli5:"Geralmente liga tecnologia e educação (EAD, gamificação, inclusão digital na escola). Pegadinha comum: tratar a tecnologia como solução mágica — ela sozinha não resolve desigualdade de acesso.",tech:"Eixo que trata da relação entre tecnologia e processos educacionais, incluindo ensino a distância, gamificação e desafios de inclusão digital no ambiente escolar."},
+ {cat:"fg",term:"Mudanças climáticas",eli5:"Cobra consciência sobre sustentabilidade e o papel da TI nisso — TI Verde: data centers mais eficientes, descarte correto de lixo eletrônico, redução do consumo de energia.",tech:"Eixo que relaciona sustentabilidade ambiental e tecnologia, incluindo práticas de TI Verde (eficiência energética, descarte adequado de resíduos eletrônicos)."},
+ {cat:"fg",term:"Equidade étnico-racial e de gênero",eli5:"Testa se você reconhece desigualdades estruturais — por exemplo, viés em algoritmos de IA treinados com dados enviesados — e a importância de diversidade nas equipes de tecnologia.",tech:"Eixo que avalia o reconhecimento de desigualdades estruturais, incluindo vieses algorítmicos originados de dados de treinamento não representativos."},
+ {cat:"fg",term:"Cultura e comunicação",eli5:"Fala do impacto das redes sociais e plataformas digitais na forma como as pessoas se comunicam e consomem cultura — incluindo riscos como bolhas de informação e desinformação.",tech:"Eixo que examina o impacto de redes sociais e plataformas digitais nos processos de comunicação e produção cultural, incluindo riscos de desinformação."},
+ {cat:"fg",term:"Ciência e inovação",eli5:"Cobra visão crítica sobre avanços tecnológicos (IA, biotecnologia): nem só celebrar a inovação, nem só temer — avaliar benefícios, riscos e quem fica de fora.",tech:"Eixo que exige avaliação crítica de avanços científico-tecnológicos, ponderando benefícios, riscos e impactos sociais distributivos."},
+ {cat:"fg",term:"Globalização",eli5:"Fala da interconexão do mundo via tecnologia — trabalho remoto pra empresas de outros países, cadeias de produção globais — mas também da desigualdade entre países com e sem infraestrutura digital.",tech:"Eixo que trata da interconexão econômica e tecnológica mundial, incluindo assimetrias de acesso à infraestrutura digital entre diferentes regiões."},
+ {cat:"fg",term:"Campo e cidade",eli5:"Contraste entre zona rural e urbana — o desafio de levar internet de qualidade pro campo (inclusão digital rural) e como a tecnologia ajuda o agronegócio (agricultura de precisão).",tech:"Eixo que contrasta realidades rural e urbana, incluindo desafios de conectividade no meio rural e aplicações de tecnologia no agronegócio (agricultura de precisão)."},
+ {cat:"fg",term:"Diversidade cultural",eli5:"Reconhecer e respeitar diferenças culturais. Em tecnologia, aparece em discussões sobre localização de software e representatividade em produtos digitais.",tech:"Eixo que trata do reconhecimento e respeito a diferenças culturais, com implicações em localização de software e representatividade em produtos digitais."},
+ {cat:"fg",term:"Acessibilidade",eli5:"Garantir que pessoas com deficiência consigam usar sistemas e serviços — leitor de tela, legendas, contraste de cores. Na prova é tratada como responsabilidade de quem desenvolve, não um 'recurso extra'.",tech:"Eixo que trata da garantia de uso de sistemas e serviços por pessoas com deficiência, sendo tratada como requisito de projeto, não como recurso opcional."},
+ {cat:"fg",term:"Saúde e bem-estar",eli5:"Cobra temas como telemedicina e prontuário eletrônico, mas também o lado humano: uso excessivo de tecnologia, saúde mental e ergonomia no trabalho remoto.",tech:"Eixo que aborda tecnologias em saúde (telemedicina, prontuário eletrônico) e também impactos do uso intensivo de tecnologia sobre saúde mental e ergonomia."},
+ {cat:"fg",term:"Pegadinha clássica da Formação Geral",eli5:"Nas questões 'avalie as afirmações', palavras absolutas como 'sempre', 'nunca' ou 'elimina totalmente' costumam marcar a afirmação FALSA — a Formação Geral gosta de generalizações exageradas.",tech:"Em itens do tipo 'avalie as afirmações', generalizações com quantificadores universais (sempre, nunca, todo) tendem a ser falsificáveis por contraexemplo e, nesse formato, costumam indicar a assertiva incorreta."},
+
+ {cat:"poo",term:"Classe x Objeto",eli5:"Classe é a planta/receita (ex.: a classe Cachorro, dizendo que todo cachorro tem nome e sabe latir()). Objeto é o cachorro de verdade criado a partir dessa planta — 'Rex' é um objeto (instância) da classe Cachorro.",tech:"Classe é a definição/estrutura que especifica atributos e métodos de um tipo; objeto é uma instância concreta alocada em memória a partir dessa classe."},
+ {cat:"poo",term:"Atributo x Método",eli5:"Atributo é uma característica guardada no objeto (cor, nome, idade). Método é uma ação que o objeto sabe fazer (latir(), acelerar(), calcularTotal()).",tech:"Atributo é uma variável de estado pertencente ao objeto; método é uma função associada à classe que define um comportamento do objeto."},
+ {cat:"poo",term:"Encapsulamento",eli5:"Esconder os detalhes internos de um objeto e só deixar acessível o que é necessário, por métodos públicos — como o painel de um carro: você aperta o acelerador sem precisar entender o motor por dentro.",tech:"Princípio que restringe o acesso direto ao estado interno de um objeto, expondo-o apenas por meio de uma interface pública controlada (métodos de acesso)."},
+ {cat:"poo",term:"Herança",eli5:"Uma classe filha 'herda' atributos e métodos de uma classe mãe, sem precisar reescrever tudo — igual você herda características da família, mas pode ter as suas próprias também.",tech:"Mecanismo pelo qual uma subclasse reutiliza e estende atributos e métodos de uma superclasse, estabelecendo uma relação de especialização ('é um')."},
+ {cat:"poo",term:"Polimorfismo",eli5:"A mesma 'ordem' (chamar o método fazerSom()) produz respostas diferentes dependendo de qual objeto recebe — um Cachorro late, um Gato mia, mas o código que chama é sempre igual: animal.fazerSom().",tech:"Capacidade de objetos de classes distintas responderem de forma diferente a uma mesma mensagem (chamada de método), por meio de sobrecarga ou sobrescrita."},
+ {cat:"poo",term:"Abstração",eli5:"Mostrar só o que importa pra quem vai usar, escondendo a complexidade por trás — quando você dirige, só precisa saber do volante e do pedal, não de como o motor funciona por dentro.",tech:"Princípio que destaca as características essenciais de um objeto relevantes ao domínio do problema, ocultando detalhes de implementação irrelevantes para quem o utiliza."},
+ {cat:"poo",term:"Sobrecarga (Overload)",eli5:"Vários métodos com o MESMO nome, mas parâmetros diferentes, na mesma classe — tipo somar(2,3) e somar(2.5, 3.1); a linguagem escolhe qual usar pelo tipo/quantidade dos parâmetros.",tech:"Definição de múltiplos métodos com o mesmo nome na mesma classe, distinguidos pela assinatura (número e/ou tipo dos parâmetros)."},
+ {cat:"poo",term:"Sobrescrita (Override)",eli5:"A classe filha reescreve um método que já veio herdado da mãe, com o MESMO nome e a mesma 'assinatura', pra ter um comportamento próprio.",tech:"Redefinição, por uma subclasse, da implementação de um método herdado da superclasse, mantendo a mesma assinatura."},
+ {cat:"poo",term:"Interface",eli5:"Um 'contrato': lista quais métodos uma classe é obrigada a ter, sem dizer como eles funcionam por dentro — tipo uma vaga de emprego que exige 'saber dirigir', sem importar COMO você aprendeu.",tech:"Contrato que declara um conjunto de métodos que uma classe implementadora é obrigada a fornecer, tradicionalmente sem estado ou implementação própria."},
+ {cat:"poo",term:"Classe abstrata",eli5:"Uma classe que não pode virar objeto sozinha — serve só de base pra outras classes herdarem, geralmente com alguns métodos prontos e outros que as filhas são obrigadas a completar.",tech:"Classe que não pode ser instanciada diretamente, podendo conter métodos concretos e métodos abstratos que as subclasses são obrigadas a implementar."},
+ {cat:"poo",term:"Composição ('tem um') x Herança ('é um')",eli5:"Herança é 'é um' (Gato É UM Animal). Composição é 'tem um' (Carro TEM UM Motor dentro). Prefira composição quando a relação não é realmente uma especialização, e sim uma peça dentro de outra.",tech:"Composição estabelece uma relação 'tem um', com forte dependência de ciclo de vida entre objeto contido e continente; herança estabelece uma relação 'é um', de especialização entre classes."},
+ {cat:"poo",term:"Construtor",eli5:"Um método especial que roda automaticamente quando um objeto é criado, geralmente pra preencher os atributos iniciais — é o 'ritual de nascimento' do objeto.",tech:"Método especial invocado automaticamente na criação de um objeto, responsável por inicializar seu estado (atributos)."},
+ {cat:"poo",term:"Modificadores de acesso (public/private/protected)",eli5:"Controlam quem pode ver ou usar um atributo/método de fora da classe. private = só a própria classe acessa; protected = a classe e suas filhas; public = qualquer um pode acessar.",tech:"Palavras-chave (public, private, protected) que definem a visibilidade de atributos e métodos a partir de outras classes, pacotes ou subclasses."},
+
+ {cat:"ihc",term:"Usabilidade",eli5:"Mede o quão fácil e eficiente é usar um sistema — tipo testar se uma pessoa comum consegue completar uma tarefa sozinha, sem se perder nos menus.",tech:"Atributo de qualidade que mede eficácia, eficiência e satisfação com que usuários específicos atingem objetivos específicos em um determinado contexto de uso (ISO 9241)."},
+ {cat:"ihc",term:"Design centrado no usuário",eli5:"Em vez de criar o sistema do jeito mais fácil de programar, você desenha pensando primeiro em quem vai usar — entrevistando ou observando usuários reais antes de codar.",tech:"Abordagem de desenvolvimento que incorpora necessidades, comportamento e feedback de usuários reais em todas as fases do projeto, geralmente por meio de pesquisa e prototipação iterativa."},
+
+ {cat:"estatistica",term:"Média x Mediana",eli5:"Média soma tudo e divide pela quantidade. Mediana é o valor do meio quando você ordena os dados. A mediana 'resiste' melhor a valores muito fora da curva (outliers) do que a média.",tech:"Média é a soma dos valores dividida pela quantidade de observações; mediana é o valor central de um conjunto ordenado, sendo mais robusta a valores atípicos (outliers)."},
+ {cat:"estatistica",term:"Correlação não é causalidade",eli5:"Duas coisas andarem juntas (tipo venda de sorvete e afogamentos subindo no verão) não quer dizer que uma causa a outra — as duas podem ter uma causa em comum (o calor).",tech:"A existência de associação estatística entre duas variáveis não implica relação causal direta entre elas; pode haver uma variável de confusão subjacente."},
+
+ {cat:"gerconfig",term:"Controle de versão",eli5:"Um 'histórico de alterações' do código — o git é o exemplo mais usado. Permite voltar pra uma versão anterior se algo quebrar, e ver quem mudou o quê.",tech:"Sistema que registra e gerencia alterações em artefatos (como código-fonte) ao longo do tempo, permitindo rastreabilidade, ramificação (branching) e reversão de mudanças."},
+ {cat:"gerconfig",term:"Baseline (linha de base)",eli5:"Uma 'foto' oficial e congelada de uma versão do sistema/documento, usada como ponto de referência fixo pra medir as mudanças que vierem depois.",tech:"Configuração de referência formalmente revisada e aprovada de um artefato, usada como base para comparação de versões subsequentes."},
+
+ {cat:"opsoftware",term:"DevOps",eli5:"Une quem desenvolve (Dev) com quem coloca em produção e mantém no ar (Ops) — o objetivo é entregar e corrigir mais rápido, com menos atrito entre os dois times.",tech:"Conjunto de práticas e cultura organizacional que integra desenvolvimento (Dev) e operações (Ops), com ênfase em automação, entrega contínua e colaboração entre equipes."},
+ {cat:"opsoftware",term:"SLA (Service Level Agreement)",eli5:"O 'contrato de qualidade' combinado com o cliente — tipo 'o sistema vai ficar no ar 99,9% do tempo', com penalidade se não cumprir.",tech:"Acordo de Nível de Serviço: documento que formaliza métricas de qualidade de um serviço (disponibilidade, tempo de resposta) e as penalidades em caso de descumprimento."},
+
+ {cat:"empreendedorismo",term:"MVP (Produto Mínimo Viável)",eli5:"A versão mais simples possível de um produto, que já resolve o problema principal — lançar rápido pra testar com usuários reais antes de investir em tudo.",tech:"Versão de um produto com o menor conjunto de funcionalidades que permite validar hipóteses de negócio junto a usuários reais, minimizando investimento inicial."},
+ {cat:"empreendedorismo",term:"Modelo de negócio (Canvas)",eli5:"Um resumo visual de uma página mostrando como a empresa cria, entrega e captura valor — proposta de valor, clientes, canais, receita e custos, tudo num quadro só.",tech:"Ferramenta de visualização estratégica (Business Model Canvas) que estrutura, em um único quadro, elementos como proposta de valor, segmentos de clientes, canais, fontes de receita e estrutura de custos."},
+
+ {cat:"logica",term:"Tabela-verdade",eli5:"Lista todas as combinações possíveis de Verdadeiro/Falso das variáveis de uma expressão lógica e mostra o resultado de cada uma — é como testar todos os cenários possíveis de uma vez.",tech:"Representação tabular exaustiva de todas as combinações de valores-verdade das proposições simples de uma expressão lógica, junto ao valor-verdade resultante da expressão composta."},
+ {cat:"logica",term:"Negação (NOT) e Implicação (SE...ENTÃO)",eli5:"A negação inverte o valor (V vira F). A implicação 'se P então Q' só é FALSA quando P é verdadeiro e Q é falso — em todos os outros casos (inclusive quando P é falso) ela é considerada verdadeira, o que costuma confundir.",tech:"Negação (¬P) inverte o valor-verdade de uma proposição. A implicação (P → Q) é falsa unicamente quando P é verdadeiro e Q é falso; em todos os demais casos, é verdadeira."}
+];
+
+/* ---------- countdown ---------- */
+(function(){
+  var examDate = new Date(2026,10,29); // mês 10 = novembro (0-indexado)
+  var today = new Date(); today.setHours(0,0,0,0);
+  var diffDays = Math.round((examDate - today) / 86400000);
+  var el = document.getElementById('countdown');
+  if(diffDays > 0){
+    el.innerHTML = '<b>'+diffDays+'</b> dia'+(diffDays===1?'':'s')+' até a prova · 29/11/2026';
+  } else if(diffDays === 0){
+    el.innerHTML = '<b>HOJE</b> é o dia da prova. Vai dar certo!';
+  } else {
+    el.innerHTML = 'Prova já realizada — bons resultados!';
+  }
+})();
+
+/* ---------- tabs ---------- */
+function showPanel(which){
+  document.getElementById('panel-quiz').classList.toggle('active', which==='quiz');
+  document.getElementById('panel-fc').classList.toggle('active', which==='fc');
+  document.getElementById('panel-sql').classList.toggle('active', which==='sql');
+  document.getElementById('panel-algo').classList.toggle('active', which==='algo');
+  document.getElementById('tab-quiz').classList.toggle('active', which==='quiz');
+  document.getElementById('tab-fc').classList.toggle('active', which==='fc');
+  document.getElementById('tab-sql').classList.toggle('active', which==='sql');
+  document.getElementById('tab-algo').classList.toggle('active', which==='algo');
+}
+
+/* ---------- storage helpers ---------- */
+function loadProgress(){
+  try{ return JSON.parse(localStorage.getItem('enade_quiz_progress')||'{}'); }catch(e){ return {}; }
+}
+function saveProgress(p){
+  try{ localStorage.setItem('enade_quiz_progress', JSON.stringify(p)); }catch(e){}
+}
+
+/* ================= QUIZ ================= */
+var quizState = { selected:[], pool:[], idx:0, score:0, perCat:{}, answered:false, wrongQuestions:[] };
+function loadAccuracy(){
+  try{ return JSON.parse(localStorage.getItem('enade_cat_accuracy')||'{}'); }catch(e){ return {}; }
+}
+function saveAccuracy(a){
+  try{ localStorage.setItem('enade_cat_accuracy', JSON.stringify(a)); }catch(e){}
+}
+
+function renderPicker(){
+  var progress = loadProgress();
+  var html = '<div id="q-picker">';
+  html += '<p class="hint">Toque nos temas que quer praticar (ou em "Selecionar todos") e aperte começar. As perguntas vêm embaralhadas.</p>';
+  html += '<div class="chips">';
+  Object.keys(CATS).forEach(function(k){
+    var c = CATS[k];
+    var count = QUIZ.filter(function(q){return q.cat===k;}).length;
+    var best = progress[k] ? progress[k].best+'/'+progress[k].total : null;
+    var pressed = quizState.selected.indexOf(k) > -1;
+    html += '<button class="chip" aria-pressed="'+pressed+'" onclick="toggleCat(\''+k+'\')">'+
+            '<span class="dot" style="background:hsl('+c.hue+',55%,45%)"></span>'+c.label+
+            ' <small>'+count+(best?(' · melhor '+best):'')+'</small></button>';
+  });
+  html += '</div>';
+  html += '<div class="row"><button class="btn" onclick="startQuiz()">Começar</button>'+
+          '<button class="btn ghost" onclick="quizState.selected=Object.keys(CATS); renderPicker();">Selecionar todos</button>'+
+          '<button class="btn ghost" onclick="renderStatsPanel()">📊 Meu progresso</button></div>';
+  html += '</div>';
+  document.getElementById('panel-quiz').innerHTML = html;
+}
+function renderStatsPanel(){
+  var acc = loadAccuracy();
+  var keys = Object.keys(CATS).filter(function(k){ return acc[k] && acc[k].total>0; });
+  keys.sort(function(a,b){ return (acc[a].correct/acc[a].total) - (acc[b].correct/acc[b].total); });
+  var html = '<div id="q-picker">';
+  html += '<p class="hint">Seu desempenho acumulado por tema, do mais fraco pro mais forte (fica salvo só nesse navegador).</p>';
+  if(!keys.length){
+    html += '<p class="hint">Responda algumas perguntas do quiz pra começar a ver seu progresso aqui.</p>';
+  } else {
+    html += '<div class="breakdown">';
+    keys.forEach(function(k){
+      var a = acc[k];
+      var pct = Math.round((a.correct/a.total)*100);
+      var barColor = pct>=70 ? '#2e7d32' : (pct>=40 ? '#e0a800' : '#c62828');
+      html += '<div class="line" style="flex-direction:column; align-items:stretch; gap:6px;">'+
+        '<div style="display:flex; justify-content:space-between;"><span><span class="dot" style="background:hsl('+CATS[k].hue+',55%,45%)"></span> '+CATS[k].label+'</span>'+
+        '<span class="num">'+pct+'% ('+a.correct+'/'+a.total+')</span></div>'+
+        '<div class="progress-bar" style="margin-bottom:0"><i style="width:'+pct+'%; background:'+barColor+'"></i></div>'+
+        '</div>';
+    });
+    html += '</div>';
+  }
+  html += '<div class="row"><button class="btn ghost" onclick="renderPicker()">← Voltar</button></div>';
+  html += '</div>';
+  document.getElementById('panel-quiz').innerHTML = html;
+}
+function toggleCat(k){
+  var i = quizState.selected.indexOf(k);
+  if(i>-1) quizState.selected.splice(i,1); else quizState.selected.push(k);
+  renderPicker();
+}
+function shuffle(arr){
+  for(var i=arr.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=arr[i]; arr[i]=arr[j]; arr[j]=t; }
+  return arr;
+}
+function startQuiz(){
+  var sel = quizState.selected.length ? quizState.selected : Object.keys(CATS);
+  quizState.pool = shuffle(QUIZ.filter(function(q){return sel.indexOf(q.cat)>-1;}).slice());
+  quizState.idx = 0; quizState.score = 0; quizState.perCat = {}; quizState.wrongQuestions = [];
+  sel.forEach(function(k){ quizState.perCat[k]={correct:0,total:0}; });
+  if(quizState.pool.length===0){ renderPicker(); return; }
+  renderQuestion();
+}
+function retryWrong(){
+  if(!quizState.wrongQuestions.length){ renderPicker(); return; }
+  quizState.pool = shuffle(quizState.wrongQuestions.slice());
+  quizState.idx = 0; quizState.score = 0; quizState.perCat = {}; quizState.wrongQuestions = [];
+  quizState.pool.forEach(function(q){ if(!quizState.perCat[q.cat]) quizState.perCat[q.cat]={correct:0,total:0}; });
+  renderQuestion();
+}
+function renderQuestion(){
+  quizState.answered = false;
+  var q = quizState.pool[quizState.idx];
+  var pct = Math.round((quizState.idx/quizState.pool.length)*100);
+  var html = '<div class="progress-bar"><i style="width:'+pct+'%"></i></div>';
+  html += '<div class="card">';
+  html += '<div class="q-meta"><span class="tag">'+CATS[q.cat].label+'</span><span>'+(quizState.idx+1)+' / '+quizState.pool.length+' · acertos: '+quizState.score+'</span></div>';
+  if(q.context) html += '<p class="q-context">'+q.context+'</p>';
+  if(q.statements.length){
+    html += '<div class="q-statements">';
+    q.statements.forEach(function(s){ html += '<div>'+s+'</div>'; });
+    html += '</div>';
+  }
+  html += '<p class="q-question">'+q.question+'</p>';
+  html += '<div class="options" id="opts">';
+  var letters=['A','B','C','D','E'];
+  q.options.forEach(function(opt,i){
+    html += '<button class="opt" onclick="answer('+i+')"><b>'+letters[i]+'.</b>'+opt+'</button>';
+  });
+  html += '</div>';
+  html += '<div class="explain" id="explain">'+q.explain+'</div>';
+  html += '<div class="q-nav"><button class="btn" id="next-btn" style="display:none" onclick="nextQuestion()">'+
+          (quizState.idx===quizState.pool.length-1 ? 'Ver resultado' : 'Próxima')+'</button></div>';
+  html += '</div>';
+  document.getElementById('panel-quiz').innerHTML = html;
+}
+function answer(i){
+  if(quizState.answered) return;
+  quizState.answered = true;
+  var q = quizState.pool[quizState.idx];
+  var buttons = document.querySelectorAll('#opts .opt');
+  buttons.forEach(function(b,bi){
+    b.disabled = true;
+    if(bi===q.correct) b.classList.add('correct');
+    else if(bi===i) b.classList.add('wrong');
+  });
+  var cat = quizState.perCat[q.cat] || (quizState.perCat[q.cat]={correct:0,total:0});
+  cat.total++;
+  if(i===q.correct){ quizState.score++; cat.correct++; } else { quizState.wrongQuestions.push(q); }
+  var acc = loadAccuracy();
+  if(!acc[q.cat]) acc[q.cat] = {correct:0,total:0};
+  acc[q.cat].total++;
+  if(i===q.correct) acc[q.cat].correct++;
+  saveAccuracy(acc);
+  document.getElementById('explain').classList.add('show');
+  document.getElementById('next-btn').style.display='inline-block';
+}
+function nextQuestion(){
+  quizState.idx++;
+  if(quizState.idx >= quizState.pool.length){ renderSummary(); return; }
+  renderQuestion();
+}
+function renderSummary(){
+  var progress = loadProgress();
+  var html = '<div class="card summary">';
+  html += '<h3 style="margin-top:0">Resultado</h3>';
+  html += '<p><b class="big">'+quizState.score+'</b> / '+quizState.pool.length+' acertos</p>';
+  html += '<div class="breakdown">';
+  Object.keys(quizState.perCat).forEach(function(k){
+    var c = quizState.perCat[k];
+    if(c.total===0) return;
+    if(!progress[k] || c.correct/c.total > progress[k].best/progress[k].total || (progress[k].total===0)){
+      progress[k] = {best:c.correct, total:c.total};
+    }
+    html += '<div class="line"><span>'+CATS[k].label+'</span><span class="num">'+c.correct+' / '+c.total+'</span></div>';
+  });
+  html += '</div>';
+  saveProgress(progress);
+  if(quizState.wrongQuestions.length){
+    html += '<p class="hint">Você errou <b>'+quizState.wrongQuestions.length+'</b> questão(ões). Dá pra refazer só essas.</p>';
+  }
+  html += '<div class="row">'+
+          (quizState.wrongQuestions.length ? '<button class="btn" onclick="retryWrong()">Refazer só as que errei ('+quizState.wrongQuestions.length+')</button>' : '')+
+          '<button class="btn'+(quizState.wrongQuestions.length?' ghost':'')+'" onclick="startQuiz()">Refazer esse conjunto</button>'+
+          '<button class="btn ghost" onclick="renderPicker()">Escolher outros temas</button></div>';
+  html += '</div>';
+  document.getElementById('panel-quiz').innerHTML = html;
+}
+renderPicker();
+
+/* ================= FLASHCARDS ================= */
+var fcState = { cat:'all', deck:[], idx:0, flipped:false, level:'simples', direction:'term2def' };
+function fcCategoriesPresent(){
+  var set = {};
+  FLASHCARDS.forEach(function(c){ set[c.cat]=true; });
+  return Object.keys(set);
+}
+function renderFcPicker(){
+  var cats = fcCategoriesPresent();
+  var html = '<div class="chips">';
+  html += '<button class="chip" aria-pressed="'+(fcState.cat==='all')+'" onclick="pickFcCat(\'all\')"><small>'+FLASHCARDS.length+'</small> Todos</button>';
+  cats.forEach(function(k){
+    var c = CATS[k];
+    var count = FLASHCARDS.filter(function(f){return f.cat===k;}).length;
+    html += '<button class="chip" aria-pressed="'+(fcState.cat===k)+'" onclick="pickFcCat(\''+k+'\')">'+
+            '<span class="dot" style="background:hsl('+c.hue+',55%,45%)"></span>'+c.label+' <small>'+count+'</small></button>';
+  });
+  html += '</div>';
+  html += '<div class="chips" style="margin-top:8px">'+
+    '<button class="chip" aria-pressed="'+(fcState.direction==='term2def')+'" onclick="setFcDirection(\'term2def\')">Termo → Explicação</button>'+
+    '<button class="chip" aria-pressed="'+(fcState.direction==='def2term')+'" onclick="setFcDirection(\'def2term\')">Explicação → Termo</button>'+
+    '</div>';
+  document.getElementById('panel-fc').innerHTML = html + '<div id="fc-body"></div>';
+  buildDeck();
+}
+function pickFcCat(k){ fcState.cat = k; renderFcPicker(); }
+function setFcDirection(dir){ fcState.direction = dir; fcState.flipped = false; renderFcPicker(); }
+function buildDeck(){
+  fcState.deck = fcState.cat==='all' ? FLASHCARDS.slice() : FLASHCARDS.filter(function(f){return f.cat===fcState.cat;});
+  fcState.idx = 0; fcState.flipped = false; fcState.level = 'simples';
+  renderFc();
+}
+function renderFc(){
+  var body = document.getElementById('fc-body');
+  if(!fcState.deck.length){ body.innerHTML = '<p class="hint">Sem cards nessa categoria.</p>'; return; }
+  var card = fcState.deck[fcState.idx];
+  var hasTech = !!card.tech;
+  var explainText = (fcState.level==='tech' && hasTech) ? card.tech : card.eli5;
+  var levelTag = (fcState.level==='tech' && hasTech) ? ' · técnica' : ' · simples';
+  var toggle = hasTech ? ('<div class="level-toggle" onclick="event.stopPropagation()">'+
+      '<button class="'+(fcState.level==='simples'?'active':'')+'" onclick="setFcLevel(\'simples\')">Simples</button>'+
+      '<button class="'+(fcState.level==='tech'?'active':'')+'" onclick="setFcLevel(\'tech\')">Técnico</button>'+
+    '</div>') : '';
+  var frontHTML, backHTML;
+  if(fcState.direction === 'def2term'){
+    frontHTML = '<div class="fc-face front"><span class="label">'+CATS[card.cat].label+levelTag+'</span><span class="eli5">'+explainText+'</span>'+toggle+'<span class="label">qual é o termo? toque pra ver</span></div>';
+    backHTML  = '<div class="fc-face back"><span class="label">resposta</span><span class="term">'+card.term+'</span></div>';
+  } else {
+    frontHTML = '<div class="fc-face front"><span class="label">'+CATS[card.cat].label+'</span><span class="term">'+card.term+'</span><span class="label">toque pra virar</span></div>';
+    backHTML  = '<div class="fc-face back"><span class="label">explicação'+levelTag+'</span><span class="eli5">'+explainText+'</span>'+toggle+'</div>';
+  }
+  var html = '<div class="fc-stage"><div class="fc'+(fcState.flipped?' flipped':'')+'" id="fc-el" onclick="flipFc()">'+frontHTML+backHTML+'</div></div>';
+  html += '<div class="fc-nav">'+
+    '<button class="btn ghost" onclick="fcNav(-1)">◀ Anterior</button>'+
+    '<span class="count">'+(fcState.idx+1)+' / '+fcState.deck.length+'</span>'+
+    '<button class="btn ghost" onclick="fcNav(1)">Próximo ▶</button></div>'+
+    '<div class="row" style="margin-top:10px"><button class="btn ghost" onclick="shuffle(fcState.deck); fcState.idx=0; fcState.flipped=false; fcState.level=\'simples\'; renderFc();">Embaralhar</button>'+
+    '<button class="btn ghost" onclick="markDifficult()">★ Marcar difícil (repete em breve)</button></div>';
+  body.innerHTML = html;
+}
+function setFcLevel(lv){ fcState.level = lv; renderFc(); }
+function flipFc(){ fcState.flipped = !fcState.flipped; document.getElementById('fc-el').classList.toggle('flipped'); }
+function fcNav(dir){
+  fcState.idx = (fcState.idx + dir + fcState.deck.length) % fcState.deck.length;
+  fcState.flipped = false; fcState.level = 'simples';
+  renderFc();
+}
+function markDifficult(){
+  if(!fcState.deck.length) return;
+  var card = fcState.deck[fcState.idx];
+  var insertAt = Math.min(fcState.idx + 4, fcState.deck.length);
+  fcState.deck.splice(insertAt, 0, card);
+  fcState.idx = (fcState.idx + 1) % fcState.deck.length;
+  fcState.flipped = false; fcState.level = 'simples';
+  renderFc();
+}
+renderFcPicker();
+
+/* ================= SQL PRÁTICO ================= */
+var SQLDB = {
+  clientes: [
+    {id:1,nome:"Maria Silva",cidade:"São Paulo"},
+    {id:2,nome:"João Souza",cidade:"São Bernardo"},
+    {id:3,nome:"Ana Lima",cidade:"Santo André"}
+  ],
+  pedidos: [
+    {id:101,id_cliente:1,produto:"Mouse",valor:50},
+    {id:102,id_cliente:1,produto:"Teclado",valor:120},
+    {id:103,id_cliente:2,produto:"Monitor",valor:800},
+    {id:104,id_cliente:99,produto:"Webcam",valor:200}
+  ],
+  tamanhos: [{id:1,tamanho:"P"},{id:2,tamanho:"M"},{id:3,tamanho:"G"}],
+  cores: [{id:1,cor:"Azul"},{id:2,cor:"Branco"}],
+  funcionarios: [
+    {id:1,nome:"Carlos",gerente_id:null},
+    {id:2,nome:"Fernanda",gerente_id:1},
+    {id:3,nome:"Pedro",gerente_id:1},
+    {id:4,nome:"Juliana",gerente_id:2}
+  ],
+  categorias: [
+    {id:1,nome:"Eletrônicos",categoria_pai_id:null},
+    {id:2,nome:"Celulares",categoria_pai_id:1},
+    {id:3,nome:"Notebooks",categoria_pai_id:1},
+    {id:4,nome:"Roupas",categoria_pai_id:null},
+    {id:5,nome:"Camisetas",categoria_pai_id:4}
+  ],
+  produtos: [
+    {id:1,nome:"iPhone 15",categoria_id:2,preco:6000},
+    {id:2,nome:"Galaxy S24",categoria_id:2,preco:5200},
+    {id:3,nome:"MacBook Air",categoria_id:3,preco:9000},
+    {id:4,nome:"Camiseta Branca",categoria_id:5,preco:60},
+    {id:5,nome:"Fone Bluetooth",categoria_id:99,preco:150}
+  ],
+  alunos: [
+    {id:1,nome:"Pedro",cidade:"São Paulo"},
+    {id:2,nome:"Clara",cidade:"Santo André"},
+    {id:3,nome:"Rafael",cidade:"São Bernardo"}
+  ],
+  matriculas: [
+    {id:101,aluno_id:1,curso:"Banco de Dados"},
+    {id:102,aluno_id:1,curso:"Redes"},
+    {id:103,aluno_id:2,curso:"Engenharia de Software"},
+    {id:104,aluno_id:99,curso:"Segurança da Informação"}
+  ],
+  dias: [{id:1,dia:"Segunda"},{id:2,dia:"Terça"},{id:3,dia:"Quarta"}],
+  turnos: [{id:1,turno:"Manhã"},{id:2,turno:"Tarde"}]
+};
+
+var SQL_TOPIC_INFO = {
+  where:{label:"WHERE e operadores", eli5:"O WHERE filtra as LINHAS antes de qualquer agrupamento. Além de =, >, < e afins, dá pra combinar condições com AND/OR, testar uma faixa de valores com BETWEEN ... AND ..., uma lista de valores com IN (...), e um padrão de texto com LIKE ('%' = qualquer sequência de caracteres, '_' = um caractere)."},
+  agg:{label:"Agregação, GROUP BY e HAVING", eli5:"Funções de agregação (COUNT, SUM, AVG, MIN, MAX) resumem várias linhas em um só valor. GROUP BY separa as linhas em grupos antes de agregar (ex.: um grupo por cliente). HAVING filtra os GRUPOS depois de agregados — é o \"WHERE dos grupos\": o WHERE não enxerga COUNT/SUM, mas o HAVING sim."},
+  orderby:{label:"ORDER BY", eli5:"Define a ordem das linhas no resultado final. ASC (padrão) ordena do menor pro maior / A-Z; DESC ordena do maior pro menor / Z-A. Dá pra ordenar por mais de uma coluna, na ordem em que aparecem depois do ORDER BY."},
+  distinct:{label:"DISTINCT", eli5:"Remove linhas repetidas do resultado, comparando TODAS as colunas selecionadas. Se duas linhas forem idênticas em tudo que foi selecionado, só uma delas aparece no resultado final."},
+  inner:{label:"INNER JOIN", eli5:"O INNER JOIN só traz o que existe dos dois lados ao mesmo tempo — é a \"interseção\". Se um lado não tem um par válido no outro, aquela linha simplesmente não aparece no resultado."},
+  left:{label:"LEFT JOIN", eli5:"O LEFT JOIN traz TODAS as linhas da tabela da esquerda (a que vem logo depois do FROM), não importa se encontrou um par na direita ou não. Quando não encontra, preenche o lado direito com NULL (vazio)."},
+  right:{label:"RIGHT JOIN", eli5:"O RIGHT JOIN é o espelho do LEFT: traz TODAS as linhas da tabela da direita, mesmo quando não existe par na esquerda."},
+  cross:{label:"CROSS JOIN", eli5:"O CROSS JOIN combina CADA linha de uma tabela com CADA linha da outra — o \"produto cartesiano\". Não tem ON, não tem condição: é combinação total."},
+  self:{label:"SELF JOIN", eli5:"O SELF JOIN é uma tabela \"conversando\" com ela mesma: você usa dois apelidos diferentes pra mesma tabela, pra relacionar uma linha dela com outra linha dela própria."}
+};
+
+var SQL_EXERCISES = [
+  {key:"where-1", group:"where", variant:"Produtos por faixa de preço", tables:["produtos"],
+   scenario:"O catálogo quer listar produto e preço, só dos produtos com preço entre R$ 100 e R$ 6.000 (incluindo as duas pontas).",
+   task:"Selecione, nessa ordem: <code>p.nome</code> e <code>p.preco</code>.",
+   hint:"FROM produtos p WHERE p.preco BETWEEN 100 AND 6000",
+   solution:"SELECT p.nome, p.preco FROM produtos p WHERE p.preco BETWEEN 100 AND 6000",
+   expectedRows:[["iPhone 15",6000],["Galaxy S24",5200],["Fone Bluetooth",150]]},
+  {key:"where-2", group:"where", variant:"Clientes por padrão de texto (LIKE)", tables:["clientes"],
+   scenario:"O time quer listar nome e cidade só dos clientes cuja cidade começa com \"São\".",
+   task:"Selecione, nessa ordem: <code>c.nome</code> e <code>c.cidade</code>.",
+   hint:"FROM clientes c WHERE c.cidade LIKE 'São%'",
+   solution:"SELECT c.nome, c.cidade FROM clientes c WHERE c.cidade LIKE 'São%'",
+   expectedRows:[["Maria Silva","São Paulo"],["João Souza","São Bernardo"]]},
+  {key:"where-3", group:"where", variant:"Pedidos combinando AND", tables:["pedidos"],
+   scenario:"Liste produto e valor dos pedidos com valor maior que R$ 50 E que não sejam do produto \"Webcam\" — duas condições combinadas com AND.",
+   task:"Selecione, nessa ordem: <code>p.produto</code> e <code>p.valor</code>.",
+   hint:"FROM pedidos p WHERE p.valor > 50 AND p.produto <> 'Webcam'",
+   solution:"SELECT p.produto, p.valor FROM pedidos p WHERE p.valor > 50 AND p.produto <> 'Webcam'",
+   expectedRows:[["Teclado",120],["Monitor",800]]},
+
+  {key:"agg-1", group:"agg", variant:"Quantos pedidos por cliente (COUNT + GROUP BY)", tables:["clientes","pedidos"],
+   scenario:"Quantos pedidos cada cliente fez? Liste nome do cliente e quantidade de pedidos, só dos clientes que têm pelo menos um pedido.",
+   task:"Selecione, nessa ordem: <code>c.nome</code> e <code>COUNT(*)</code>, agrupando por cliente.",
+   hint:"FROM clientes c INNER JOIN pedidos p ON c.id = p.id_cliente GROUP BY c.id, c.nome",
+   solution:"SELECT c.nome, COUNT(*) FROM clientes c INNER JOIN pedidos p ON c.id = p.id_cliente GROUP BY c.id, c.nome",
+   expectedRows:[["Maria Silva",2],["João Souza",1]]},
+  {key:"agg-2", group:"agg", variant:"Clientes que gastaram mais de R$200 (SUM + HAVING)", tables:["clientes","pedidos"],
+   scenario:"A diretoria quer saber quais clientes já gastaram mais de R$ 200 ao todo, somando o valor de todos os pedidos dele — só os grupos que passam desse total.",
+   task:"Selecione, nessa ordem: <code>c.nome</code> e <code>SUM(p.valor)</code>, agrupando por cliente e filtrando o grupo com HAVING.",
+   hint:"FROM clientes c INNER JOIN pedidos p ON c.id = p.id_cliente GROUP BY c.id, c.nome HAVING SUM(p.valor) > 200",
+   solution:"SELECT c.nome, SUM(p.valor) FROM clientes c INNER JOIN pedidos p ON c.id = p.id_cliente GROUP BY c.id, c.nome HAVING SUM(p.valor) > 200",
+   expectedRows:[["João Souza",800]]},
+  {key:"agg-3", group:"agg", variant:"Categorias com mais de 1 produto (COUNT + HAVING)", tables:["produtos"],
+   scenario:"O catálogo quer saber quais categorias têm MAIS DE UM produto cadastrado — não é pra filtrar produto (isso seria WHERE), é pra filtrar o grupo depois de contar (por isso é HAVING).",
+   task:"Selecione, nessa ordem: <code>p.categoria_id</code> e <code>COUNT(*)</code>, agrupando por categoria e usando HAVING.",
+   hint:"FROM produtos p GROUP BY p.categoria_id HAVING COUNT(*) > 1",
+   solution:"SELECT p.categoria_id, COUNT(*) FROM produtos p GROUP BY p.categoria_id HAVING COUNT(*) > 1",
+   expectedRows:[[2,2]]},
+  {key:"agg-4", group:"agg", variant:"Média de valor por cliente (AVG + HAVING)", tables:["clientes","pedidos"],
+   scenario:"Quais clientes têm uma média de valor por pedido maior que R$ 100? Liste nome e a média.",
+   task:"Selecione, nessa ordem: <code>c.nome</code> e <code>AVG(p.valor)</code>, agrupando por cliente e usando HAVING.",
+   hint:"FROM clientes c INNER JOIN pedidos p ON c.id = p.id_cliente GROUP BY c.id, c.nome HAVING AVG(p.valor) > 100",
+   solution:"SELECT c.nome, AVG(p.valor) FROM clientes c INNER JOIN pedidos p ON c.id = p.id_cliente GROUP BY c.id, c.nome HAVING AVG(p.valor) > 100",
+   expectedRows:[["João Souza",800]]},
+
+  {key:"orderby-1", group:"orderby", variant:"Produtos do mais caro pro mais barato (DESC)", tables:["produtos"],
+   scenario:"Liste nome e preço de todos os produtos, do MAIS CARO pro MAIS BARATO.",
+   task:"Selecione, nessa ordem: <code>p.nome</code> e <code>p.preco</code>, ordenando pelo preço decrescente. A ordem das linhas no resultado importa aqui!",
+   hint:"FROM produtos p ORDER BY p.preco DESC",
+   solution:"SELECT p.nome, p.preco FROM produtos p ORDER BY p.preco DESC",
+   expectedRows:[["MacBook Air",9000],["iPhone 15",6000],["Galaxy S24",5200],["Fone Bluetooth",150],["Camiseta Branca",60]],
+   orderMatters:true},
+  {key:"orderby-2", group:"orderby", variant:"Alunos em ordem alfabética (ASC)", tables:["alunos"],
+   scenario:"Liste nome e cidade de todos os alunos, em ORDEM ALFABÉTICA pelo nome.",
+   task:"Selecione, nessa ordem: <code>a.nome</code> e <code>a.cidade</code>, ordenando pelo nome. A ordem das linhas no resultado importa aqui!",
+   hint:"FROM alunos a ORDER BY a.nome ASC",
+   solution:"SELECT a.nome, a.cidade FROM alunos a ORDER BY a.nome ASC",
+   expectedRows:[["Clara","Santo André"],["Pedro","São Paulo"],["Rafael","São Bernardo"]],
+   orderMatters:true},
+
+  {key:"distinct-1", group:"distinct", variant:"Categorias usadas em produtos (sem repetir)", tables:["produtos"],
+   scenario:"Sem repetir, quais códigos de categoria aparecem na tabela de produtos? (repare que categoria 2 aparece duas vezes na tabela, mas só deve aparecer uma vez no resultado.)",
+   task:"Selecione, sem repetir: <code>p.categoria_id</code>.",
+   hint:"SELECT DISTINCT p.categoria_id FROM produtos p",
+   solution:"SELECT DISTINCT p.categoria_id FROM produtos p",
+   expectedRows:[[2],[3],[5],[99]]},
+  {key:"distinct-2", group:"distinct", variant:"Gerentes citados (sem repetir, com NULL)", tables:["funcionarios"],
+   scenario:"Sem repetir, quais ids de gerente aparecem na tabela de funcionários? (um funcionário não tem gerente, então NULL também conta como um valor.)",
+   task:"Selecione, sem repetir: <code>f.gerente_id</code>.",
+   hint:"SELECT DISTINCT f.gerente_id FROM funcionarios f",
+   solution:"SELECT DISTINCT f.gerente_id FROM funcionarios f",
+   expectedRows:[[null],[1],[2]]},
+
+  {key:"inner-1", group:"inner", variant:"Clientes × Pedidos", tables:["clientes","pedidos"],
+   scenario:"Você precisa de um relatório só com pedidos que realmente têm um cliente cadastrado — sem linhas pela metade.",
+   task:"Selecione, nessa ordem: <code>c.nome</code> e <code>p.produto</code>.",
+   hint:"FROM clientes c INNER JOIN pedidos p ON c.id = p.id_cliente",
+   solution:"SELECT c.nome, p.produto FROM clientes c INNER JOIN pedidos p ON c.id = p.id_cliente",
+   expectedRows:[["Maria Silva","Mouse"],["Maria Silva","Teclado"],["João Souza","Monitor"]]},
+  {key:"inner-2", group:"inner", variant:"Produtos × Categorias", tables:["produtos","categorias"],
+   scenario:"O catálogo quer listar produto e categoria, só dos produtos que têm uma categoria válida cadastrada (um deles foi cadastrado com uma categoria que não existe mais).",
+   task:"Selecione, nessa ordem: <code>p.nome</code> e <code>c.nome</code>.",
+   hint:"FROM produtos p INNER JOIN categorias c ON p.categoria_id = c.id",
+   solution:"SELECT p.nome, c.nome FROM produtos p INNER JOIN categorias c ON p.categoria_id = c.id",
+   expectedRows:[["iPhone 15","Celulares"],["Galaxy S24","Celulares"],["MacBook Air","Notebooks"],["Camiseta Branca","Camisetas"]]},
+  {key:"inner-3", group:"inner", variant:"Alunos × Matrículas", tables:["alunos","matriculas"],
+   scenario:"Liste o nome do aluno e o curso, só das matrículas que apontam pra um aluno que realmente existe.",
+   task:"Selecione, nessa ordem: <code>a.nome</code> e <code>m.curso</code>.",
+   hint:"FROM alunos a INNER JOIN matriculas m ON a.id = m.aluno_id",
+   solution:"SELECT a.nome, m.curso FROM alunos a INNER JOIN matriculas m ON a.id = m.aluno_id",
+   expectedRows:[["Pedro","Banco de Dados"],["Pedro","Redes"],["Clara","Engenharia de Software"]]},
+
+  {key:"left-1", group:"left", variant:"Clientes × Pedidos", tables:["clientes","pedidos"],
+   scenario:"O time de marketing quer ver TODOS os clientes, inclusive quem nunca comprou nada — pra mandar uma oferta de boas-vindas pra esses.",
+   task:"Selecione, nessa ordem: <code>c.nome</code> e <code>p.produto</code>.",
+   hint:"FROM clientes c LEFT JOIN pedidos p ON c.id = p.id_cliente",
+   solution:"SELECT c.nome, p.produto FROM clientes c LEFT JOIN pedidos p ON c.id = p.id_cliente",
+   expectedRows:[["Maria Silva","Mouse"],["Maria Silva","Teclado"],["João Souza","Monitor"],["Ana Lima",null]]},
+  {key:"left-2", group:"left", variant:"Produtos × Categorias", tables:["produtos","categorias"],
+   scenario:"O catálogo quer listar TODOS os produtos com sua categoria, inclusive os que ficaram com uma categoria inválida/pendente de revisão.",
+   task:"Selecione, nessa ordem: <code>p.nome</code> e <code>c.nome</code>.",
+   hint:"FROM produtos p LEFT JOIN categorias c ON p.categoria_id = c.id",
+   solution:"SELECT p.nome, c.nome FROM produtos p LEFT JOIN categorias c ON p.categoria_id = c.id",
+   expectedRows:[["iPhone 15","Celulares"],["Galaxy S24","Celulares"],["MacBook Air","Notebooks"],["Camiseta Branca","Camisetas"],["Fone Bluetooth",null]]},
+  {key:"left-3", group:"left", variant:"Alunos × Matrículas", tables:["alunos","matriculas"],
+   scenario:"A coordenação quer ver TODOS os alunos e em quais cursos estão matriculados — inclusive quem ainda não se matriculou em nada.",
+   task:"Selecione, nessa ordem: <code>a.nome</code> e <code>m.curso</code>.",
+   hint:"FROM alunos a LEFT JOIN matriculas m ON a.id = m.aluno_id",
+   solution:"SELECT a.nome, m.curso FROM alunos a LEFT JOIN matriculas m ON a.id = m.aluno_id",
+   expectedRows:[["Pedro","Banco de Dados"],["Pedro","Redes"],["Clara","Engenharia de Software"],["Rafael",null]]},
+
+  {key:"right-1", group:"right", variant:"Clientes × Pedidos", tables:["clientes","pedidos"],
+   scenario:"A empresa precisa manter o histórico de TODOS os pedidos pra auditoria, mesmo que o cadastro do cliente tenha sido removido depois (ex.: um pedido de exclusão de dados).",
+   task:"Selecione, nessa ordem: <code>p.produto</code> e <code>c.nome</code>.",
+   hint:"FROM clientes c RIGHT JOIN pedidos p ON c.id = p.id_cliente",
+   solution:"SELECT p.produto, c.nome FROM clientes c RIGHT JOIN pedidos p ON c.id = p.id_cliente",
+   expectedRows:[["Mouse","Maria Silva"],["Teclado","Maria Silva"],["Monitor","João Souza"],["Webcam",null]]},
+  {key:"right-2", group:"right", variant:"Produtos × Categorias", tables:["produtos","categorias"],
+   scenario:"O catálogo quer ver TODAS as categorias cadastradas e os produtos de cada uma, inclusive categorias que ainda não têm nenhum produto.",
+   task:"Selecione, nessa ordem: <code>c.nome</code> (categoria) e <code>p.nome</code> (produto).",
+   hint:"FROM produtos p RIGHT JOIN categorias c ON p.categoria_id = c.id",
+   solution:"SELECT c.nome, p.nome FROM produtos p RIGHT JOIN categorias c ON p.categoria_id = c.id",
+   expectedRows:[["Celulares","iPhone 15"],["Celulares","Galaxy S24"],["Notebooks","MacBook Air"],["Camisetas","Camiseta Branca"],["Eletrônicos",null],["Roupas",null]]},
+  {key:"right-3", group:"right", variant:"Alunos × Matrículas", tables:["alunos","matriculas"],
+   scenario:"O sistema acadêmico precisa manter o histórico de TODAS as matrículas, mesmo que o cadastro do aluno tenha sido removido depois.",
+   task:"Selecione, nessa ordem: <code>m.curso</code> e <code>a.nome</code>.",
+   hint:"FROM alunos a RIGHT JOIN matriculas m ON a.id = m.aluno_id",
+   solution:"SELECT m.curso, a.nome FROM alunos a RIGHT JOIN matriculas m ON a.id = m.aluno_id",
+   expectedRows:[["Banco de Dados","Pedro"],["Redes","Pedro"],["Engenharia de Software","Clara"],["Segurança da Informação",null]]},
+
+  {key:"cross-1", group:"cross", variant:"Tamanhos × Cores", tables:["tamanhos","cores"],
+   scenario:"O estoque quer gerar todas as variações possíveis (tamanho + cor) pra cadastrar uma camiseta nova.",
+   task:"Selecione, nessa ordem: <code>t.tamanho</code> e <code>co.cor</code>.",
+   hint:"FROM tamanhos t CROSS JOIN cores co",
+   solution:"SELECT t.tamanho, co.cor FROM tamanhos t CROSS JOIN cores co",
+   expectedRows:[["P","Azul"],["P","Branco"],["M","Azul"],["M","Branco"],["G","Azul"],["G","Branco"]]},
+  {key:"cross-2", group:"cross", variant:"Dias × Turnos", tables:["dias","turnos"],
+   scenario:"A coordenação quer montar a grade de todos os horários possíveis de aula de reforço (cada dia combinado com cada turno) pra depois escolher quais abrir.",
+   task:"Selecione, nessa ordem: <code>d.dia</code> e <code>t.turno</code>.",
+   hint:"FROM dias d CROSS JOIN turnos t",
+   solution:"SELECT d.dia, t.turno FROM dias d CROSS JOIN turnos t",
+   expectedRows:[["Segunda","Manhã"],["Segunda","Tarde"],["Terça","Manhã"],["Terça","Tarde"],["Quarta","Manhã"],["Quarta","Tarde"]]},
+
+  {key:"self-1", group:"self", variant:"Funcionários × Gerente", tables:["funcionarios"],
+   scenario:"O RH quer uma lista de cada funcionário junto com o nome do seu gerente — e o gerente também é um funcionário, guardado na mesma tabela.",
+   task:"Selecione, nessa ordem: <code>a.nome</code> (funcionário) e <code>b.nome</code> (gerente).",
+   hint:"FROM funcionarios a JOIN funcionarios b ON a.gerente_id = b.id",
+   solution:"SELECT a.nome, b.nome FROM funcionarios a JOIN funcionarios b ON a.gerente_id = b.id",
+   expectedRows:[["Fernanda","Carlos"],["Pedro","Carlos"],["Juliana","Fernanda"]]},
+  {key:"self-2", group:"self", variant:"Categorias × Categoria-mãe", tables:["categorias"],
+   scenario:"O catálogo é organizado em categorias e subcategorias (a mesma tabela guarda as duas coisas). Liste cada subcategoria junto com o nome da categoria-mãe dela.",
+   task:"Selecione, nessa ordem: <code>filho.nome</code> (subcategoria) e <code>pai.nome</code> (categoria-mãe).",
+   hint:"FROM categorias filho JOIN categorias pai ON filho.categoria_pai_id = pai.id",
+   solution:"SELECT filho.nome, pai.nome FROM categorias filho JOIN categorias pai ON filho.categoria_pai_id = pai.id",
+   expectedRows:[["Celulares","Eletrônicos"],["Notebooks","Eletrônicos"],["Camisetas","Roupas"]]}
+];
+
+/* ---- mini SQL engine (subconjunto: SELECT ... FROM ... [JOIN ... ON ...] [WHERE ...]) ---- */
+function sqlGetTable(name){
+  var t = SQLDB[name.toLowerCase()];
+  if(!t) throw new Error('Tabela "'+name+'" não existe. Tabelas disponíveis: '+Object.keys(SQLDB).join(', '));
+  return t;
+}
+function sqlAliasRows(rows, alias){
+  return rows.map(function(r){
+    var o = {};
+    Object.keys(r).forEach(function(k){ o[alias+'.'+k] = r[k]; });
+    return o;
+  });
+}
+function sqlMerge(a,b){
+  var o = {};
+  Object.keys(a).forEach(function(k){o[k]=a[k];});
+  Object.keys(b).forEach(function(k){o[k]=b[k];});
+  return o;
+}
+function sqlNullsFrom(aliasedRows){
+  var o = {};
+  if(aliasedRows.length){ Object.keys(aliasedRows[0]).forEach(function(k){ o[k]=null; }); }
+  return o;
+}
+function sqlFindKey(row, name){
+  if(name in row) return name;
+  if(name.indexOf('.')===-1){
+    var suffix = '.'+name;
+    var keys = Object.keys(row);
+    for(var i=0;i<keys.length;i++){ if(keys[i].slice(-suffix.length)===suffix) return keys[i]; }
+  }
+  return null;
+}
+function sqlGetVal(row, name){
+  var k = sqlFindKey(row, name);
+  return k===null ? undefined : row[k];
+}
+function sqlEvalEq(row, cond){
+  var m = cond.match(/^\s*([A-Za-z_][\w.]*)\s*=\s*([A-Za-z_][\w.]*)\s*$/);
+  if(!m) throw new Error('Condição de ON não suportada (use "alias.coluna = alias.coluna"): '+cond);
+  var l = row[m[1]], r = row[m[2]];
+  if(l===undefined) throw new Error('Coluna não encontrada: '+m[1]);
+  if(r===undefined) throw new Error('Coluna não encontrada: '+m[2]);
+  return l!==null && r!==null && l===r;
+}
+function sqlParseLiteral(raw, row){
+  raw = raw.trim();
+  if(/^'[^']*'$/.test(raw) || /^"[^"]*"$/.test(raw)) return raw.slice(1,-1);
+  if(/^-?\d+(\.\d+)?$/.test(raw)) return parseFloat(raw);
+  return row ? sqlGetVal(row, raw) : raw;
+}
+function sqlLikeMatch(val, pattern){
+  if(val===null || val===undefined) return false;
+  var esc = pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  esc = esc.replace(/%/g, '.*').replace(/_/g, '.');
+  var re = new RegExp('^'+esc+'$', 'i');
+  return re.test(String(val));
+}
+function sqlEvalWhereSingle(row, cond){
+  cond = cond.trim();
+  var m;
+  if((m=cond.match(/^([\w.]+)\s+is\s+not\s+null$/i))){ var v1=sqlGetVal(row,m[1]); return v1!==null && v1!==undefined; }
+  if((m=cond.match(/^([\w.]+)\s+is\s+null$/i))){ var v2=sqlGetVal(row,m[1]); return v2===null || v2===undefined; }
+  if((m=cond.match(/^([\w.]+)\s+between\s+(.+?)\s+and\s+(.+)$/i))){
+    var val = sqlGetVal(row, m[1]);
+    if(val===null || val===undefined) return false;
+    var lo = sqlParseLiteral(m[2], row), hi = sqlParseLiteral(m[3], row);
+    return val>=lo && val<=hi;
+  }
+  if((m=cond.match(/^([\w.]+)\s+not\s+in\s*\((.+)\)$/i))){
+    var list = m[2].split(',').map(function(s){return sqlParseLiteral(s.trim(), row);});
+    return list.indexOf(sqlGetVal(row, m[1])) === -1;
+  }
+  if((m=cond.match(/^([\w.]+)\s+in\s*\((.+)\)$/i))){
+    var list2 = m[2].split(',').map(function(s){return sqlParseLiteral(s.trim(), row);});
+    return list2.indexOf(sqlGetVal(row, m[1])) > -1;
+  }
+  if((m=cond.match(/^([\w.]+)\s+not\s+like\s+'([^']*)'$/i))){
+    return !sqlLikeMatch(sqlGetVal(row, m[1]), m[2]);
+  }
+  if((m=cond.match(/^([\w.]+)\s+like\s+'([^']*)'$/i))){
+    return sqlLikeMatch(sqlGetVal(row, m[1]), m[2]);
+  }
+  m = cond.match(/^([\w.]+)\s*(!=|<>|>=|<=|=|>|<)\s*(.+)$/);
+  if(!m) throw new Error('Condição de WHERE não suportada: '+cond);
+  var field=m[1], op=m[2], raw=m[3].trim(), left=sqlGetVal(row, field), right;
+  if(left===undefined) throw new Error('Coluna não encontrada: '+field);
+  right = sqlParseLiteral(raw, row);
+  switch(op){
+    case '=': return left==right;
+    case '!=': case '<>': return left!=right;
+    case '>': return left>right;
+    case '<': return left<right;
+    case '>=': return left>=right;
+    case '<=': return left<=right;
+  }
+}
+function sqlSplitAndOr(expr){
+  var protectedExpr = expr.replace(/\bbetween\b\s+(.+?)\s+\band\b\s+/ig, function(m,a){ return 'BETWEEN '+a+' __AND__ '; });
+  return protectedExpr.split(/\s+or\s+/i).map(function(orTerm){
+    return orTerm.split(/\s+and\s+/i).map(function(t){ return t.replace(/__AND__/g,'AND').trim(); });
+  });
+}
+function sqlEvalWhere(row, expr){
+  var groups = sqlSplitAndOr(expr);
+  return groups.some(function(andTerms){
+    return andTerms.every(function(term){ return sqlEvalWhereSingle(row, term); });
+  });
+}
+function sqlEvalHavingCond(term, computeAgg){
+  var m = term.match(/^(.+?)\s*(!=|<>|>=|<=|=|>|<)\s*(.+)$/);
+  if(!m) throw new Error('Condição de HAVING não suportada: '+term);
+  var left = computeAgg(m[1].trim());
+  var right = sqlParseLiteral(m[3].trim(), null);
+  switch(m[2]){
+    case '=': return left==right;
+    case '!=': case '<>': return left!=right;
+    case '>': return left>right;
+    case '<': return left<right;
+    case '>=': return left>=right;
+    case '<=': return left<=right;
+  }
+}
+function sqlEvalHaving(expr, computeAgg){
+  var groups = sqlSplitAndOr(expr);
+  return groups.some(function(andTerms){
+    return andTerms.every(function(term){ return sqlEvalHavingCond(term, computeAgg); });
+  });
+}
+function sqlApplyOrder(outRows, cols, orderPart){
+  var specs = orderPart.split(',').map(function(s){
+    s = s.trim();
+    var m = s.match(/^(.+?)\s+(asc|desc)$/i);
+    if(m) return {col:m[1].trim(), dir:m[2].toLowerCase()};
+    return {col:s, dir:'asc'};
+  });
+  var idxs = specs.map(function(s){
+    var i = cols.indexOf(s.col);
+    if(i<0){
+      for(var j=0;j<cols.length;j++){
+        var c = cols[j];
+        if(c.slice(-(s.col.length+1))==='.'+s.col || s.col.slice(-(c.length+1))==='.'+c){ i=j; break; }
+      }
+    }
+    if(i<0) throw new Error('Coluna não encontrada no ORDER BY (ordene por uma coluna que esteja no SELECT): '+s.col);
+    return {i:i, dir:s.dir};
+  });
+  outRows.sort(function(a,b){
+    for(var k=0;k<idxs.length;k++){
+      var ix=idxs[k].i, dir=idxs[k].dir;
+      var av=a[ix], bv=b[ix];
+      if(av<bv) return dir==='desc'?1:-1;
+      if(av>bv) return dir==='desc'?-1:1;
+    }
+    return 0;
+  });
+  return outRows;
+}
+function sqlDedupe(outRows){
+  var seen = {}; var out = [];
+  outRows.forEach(function(r){
+    var k = JSON.stringify(r);
+    if(!seen[k]){ seen[k]=true; out.push(r); }
+  });
+  return out;
+}
+function sqlRun(query){
+  if(!query || !query.trim()) throw new Error('Escreva uma consulta primeiro.');
+  var q = query.replace(/;\s*$/,'').replace(/\s+/g,' ').trim();
+  var mSelect = q.match(/^select\s+(.+?)\s+from\s+(.+)$/i);
+  if(!mSelect) throw new Error('A consulta precisa começar com SELECT ... FROM ...');
+  var selectPart = mSelect[1];
+  var rest = mSelect[2];
+
+  var distinct = false;
+  if(/^distinct\s+/i.test(selectPart)){ distinct = true; selectPart = selectPart.replace(/^distinct\s+/i, ''); }
+
+  var orderPart = null;
+  var mOrder = rest.match(/^(.*?)\s+order\s+by\s+(.+)$/i);
+  if(mOrder){ rest = mOrder[1]; orderPart = mOrder[2]; }
+
+  var havingPart = null;
+  var mHaving = rest.match(/^(.*?)\s+having\s+(.+)$/i);
+  if(mHaving){ rest = mHaving[1]; havingPart = mHaving[2]; }
+
+  var groupPart = null;
+  var mGroup = rest.match(/^(.*?)\s+group\s+by\s+(.+)$/i);
+  if(mGroup){ rest = mGroup[1]; groupPart = mGroup[2]; }
+
+  var wherePart = null;
+  var mWhere = rest.match(/^(.*?)\s+where\s+(.+)$/i);
+  if(mWhere){ rest = mWhere[1]; wherePart = mWhere[2]; }
+
+  var mJoin = rest.match(/^(\S+)\s+(?:as\s+)?(\S+)\s+((?:inner|left|right|cross)?\s*join)\s+(\S+)\s+(?:as\s+)?(\S+)(?:\s+on\s+(.+))?$/i);
+  var rows;
+  if(mJoin){
+    var t1=mJoin[1], a1=mJoin[2], jt=mJoin[3].replace(/\s+/g,' ').trim().toUpperCase(), t2=mJoin[4], a2=mJoin[5], onCond=mJoin[6];
+    var joinType = jt.indexOf('LEFT')>-1?'LEFT': jt.indexOf('RIGHT')>-1?'RIGHT': jt.indexOf('CROSS')>-1?'CROSS':'INNER';
+    var leftRows = sqlAliasRows(sqlGetTable(t1), a1);
+    var rightRows = sqlAliasRows(sqlGetTable(t2), a2);
+    if(joinType!=='CROSS' && !onCond) throw new Error('Esse tipo de JOIN precisa de uma cláusula ON.');
+    rows = [];
+    var matchedRight = {};
+    leftRows.forEach(function(lrow){
+      var matchedAny = false;
+      rightRows.forEach(function(rrow, idx){
+        var merged = sqlMerge(lrow, rrow);
+        var ok = joinType==='CROSS' ? true : sqlEvalEq(merged, onCond);
+        if(ok){ rows.push(merged); matchedAny=true; matchedRight[idx]=true; }
+      });
+      if(!matchedAny && joinType==='LEFT'){ rows.push(sqlMerge(lrow, sqlNullsFrom(rightRows))); }
+    });
+    if(joinType==='RIGHT'){
+      rightRows.forEach(function(rrow, idx){
+        if(!matchedRight[idx]) rows.push(sqlMerge(sqlNullsFrom(leftRows), rrow));
+      });
+    }
+  } else {
+    var mSimple = rest.match(/^(\S+)(?:\s+(?:as\s+)?(\S+))?$/i);
+    if(!mSimple) throw new Error('Não entendi a cláusula FROM: '+rest);
+    rows = sqlAliasRows(sqlGetTable(mSimple[1]), mSimple[2] || mSimple[1]);
+  }
+  if(wherePart){ rows = rows.filter(function(r){ return sqlEvalWhere(r, wherePart); }); }
+
+  var cols = selectPart.split(',').map(function(s){return s.trim();});
+  var isAgg = groupPart || /\b(count|sum|avg|min|max)\s*\(/i.test(selectPart);
+  var outRows;
+
+  if(isAgg){
+    var groupCols = groupPart ? groupPart.split(',').map(function(s){return s.trim();}) : [];
+    var groups = {}; var order = [];
+    if(groupCols.length){
+      rows.forEach(function(r){
+        var key = groupCols.map(function(c){ var gv = sqlGetVal(r, c); if(gv===undefined) throw new Error('Coluna não encontrada no GROUP BY: '+c); return gv; }).join('\u0001');
+        if(!(key in groups)){ groups[key] = []; order.push(key); }
+        groups[key].push(r);
+      });
+    } else {
+      groups['__all__'] = rows; order = ['__all__'];
+    }
+    var aggGroupsList = order.map(function(key){ return groups[key]; });
+
+    var computeAggFor = function(groupRows){
+      return function(expr){
+        var m = expr.match(/^(count|sum|avg|min|max)\s*\(\s*(\*|[\w.]+)\s*\)$/i);
+        if(m){
+          var fn = m[1].toLowerCase(), arg = m[2];
+          if(fn==='count'){
+            if(arg==='*') return groupRows.length;
+            return groupRows.filter(function(r){ var cv = sqlGetVal(r, arg); return cv!==null && cv!==undefined; }).length;
+          }
+          var vals = groupRows.map(function(r){ return sqlGetVal(r, arg); }).filter(function(v){ return v!==null && v!==undefined; }).map(Number);
+          if(fn==='sum') return vals.reduce(function(a,b){return a+b;},0);
+          if(fn==='avg') return vals.length ? vals.reduce(function(a,b){return a+b;},0)/vals.length : null;
+          if(fn==='min') return vals.length ? Math.min.apply(null, vals) : null;
+          if(fn==='max') return vals.length ? Math.max.apply(null, vals) : null;
+        }
+        if(!groupRows.length) return null;
+        var pv = sqlGetVal(groupRows[0], expr);
+        if(pv===undefined) throw new Error('Coluna não encontrada no SELECT: '+expr);
+        return pv;
+      };
+    };
+
+    var aggOut = aggGroupsList.map(function(groupRows){
+      var computeAgg = computeAggFor(groupRows);
+      return { row: cols.map(function(c){ return computeAgg(c); }), computeAgg: computeAgg };
+    });
+
+    if(havingPart){
+      aggOut = aggOut.filter(function(o){ return sqlEvalHaving(havingPart, o.computeAgg); });
+    }
+    outRows = aggOut.map(function(o){ return o.row; });
+  } else {
+    outRows = rows.map(function(r){
+      return cols.map(function(c){
+        var k = sqlFindKey(r, c);
+        if(k===null) throw new Error('Coluna não encontrada no SELECT: '+c);
+        return r[k];
+      });
+    });
+  }
+
+  if(orderPart){ outRows = sqlApplyOrder(outRows, cols, orderPart); }
+  if(distinct){ outRows = sqlDedupe(outRows); }
+  return {columns:cols, rows:outRows};
+}
+function sameMultiset(a,b){
+  if(a.length!==b.length) return false;
+  var as = a.map(function(r){return JSON.stringify(r);}).sort();
+  var bs = b.map(function(r){return JSON.stringify(r);}).sort();
+  for(var i=0;i<as.length;i++){ if(as[i]!==bs[i]) return false; }
+  return true;
+}
+function sameSequence(a,b){
+  if(a.length!==b.length) return false;
+  for(var i=0;i<a.length;i++){ if(JSON.stringify(a[i])!==JSON.stringify(b[i])) return false; }
+  return true;
+}
+
+/* ---- UI ---- */
+var sqlState = { ex:null, draft:'', lastResult:null, showSolution:false };
+
+function renderMiniTable(tableKey){
+  var rows = SQLDB[tableKey];
+  if(!rows || !rows.length) return '';
+  var cols = Object.keys(rows[0]);
+  var html = '<div class="mini-table-wrap"><p class="mini-table-name">'+tableKey+'</p><table class="mini-table"><thead><tr>';
+  cols.forEach(function(c){ html += '<th>'+c+'</th>'; });
+  html += '</tr></thead><tbody>';
+  rows.forEach(function(r){
+    html += '<tr>';
+    cols.forEach(function(c){ html += '<td>'+(r[c]===null||r[c]===undefined?'<i>NULL</i>':r[c])+'</td>'; });
+    html += '</tr>';
+  });
+  html += '</tbody></table></div>';
+  return html;
+}
+function renderSqlPicker(){
+  var html = '<p class="hint">Escolha um tipo de JOIN e depois um cenário pra praticar. Cada cenário tem suas próprias tabelas e um espaço pra você escrever a consulta de verdade.</p>';
+  var order = ['where','agg','orderby','distinct','inner','left','right','cross','self'];
+  order.forEach(function(g){
+    var info = SQL_TOPIC_INFO[g];
+    var exs = SQL_EXERCISES.filter(function(e){return e.group===g;});
+    html += '<p style="font-weight:600;margin:14px 0 6px">'+info.label+'</p>';
+    html += '<div class="chips">';
+    exs.forEach(function(ex){
+      html += '<button class="chip" aria-pressed="'+(sqlState.ex===ex.key)+'" onclick="pickSqlEx(\''+ex.key+'\')">'+
+              '<span class="dot" style="background:hsl('+CATS.bd.hue+',55%,45%)"></span>'+ex.variant+'</button>';
+    });
+    html += '</div>';
+  });
+  html += '<div id="sql-body"></div>';
+  document.getElementById('panel-sql').innerHTML = html;
+  if(sqlState.ex) renderSqlExercise();
+}
+function pickSqlEx(key){
+  sqlState.ex = key;
+  sqlState.draft = '';
+  sqlState.lastResult = null;
+  sqlState.showSolution = false;
+  renderSqlPicker();
+}
+function sqlExByKey(){ return SQL_EXERCISES.filter(function(e){return e.key===sqlState.ex;})[0]; }
+function renderSqlExercise(){
+  var ex = sqlExByKey();
+  var body = document.getElementById('sql-body');
+  if(!ex || !body) return;
+  var info = SQL_TOPIC_INFO[ex.group];
+  var html = '<div class="card">';
+  html += '<div class="q-meta"><span class="tag">'+info.label+' · '+ex.variant+'</span></div>';
+  html += '<p class="q-context">'+info.eli5+'</p>';
+  html += '<div class="q-statements"><div><b>Cenário:</b> '+ex.scenario+'</div></div>';
+  html += '<div class="row" style="align-items:flex-start;gap:14px;flex-wrap:wrap">';
+  ex.tables.forEach(function(t){ html += renderMiniTable(t); });
+  html += '</div>';
+  html += '<p class="q-question" style="margin-top:14px">'+ex.task+'</p>';
+  html += '<textarea id="sql-input" class="sql-input" placeholder="SELECT ... FROM ...">'+(sqlState.draft||'')+'</textarea>';
+  html += '<div class="row" style="margin-top:10px"><button class="btn" onclick="runSql()">Executar</button>'+
+          '<button class="btn ghost" onclick="toggleSqlSolution()">'+(sqlState.showSolution?'Esconder solução':'Ver solução')+'</button></div>';
+  if(sqlState.showSolution){
+    html += '<div class="explain show" style="margin-top:12px"><b>Uma solução possível:</b><br><code>'+ex.solution+'</code><br>'+
+            '<small style="color:var(--muted)">Estrutura básica: '+ex.hint+'</small></div>';
+  }
+  html += '<div id="sql-result"></div>';
+  html += '</div>';
+  body.innerHTML = html;
+  if(sqlState.lastResult) paintSqlResult(sqlState.lastResult);
+}
+function toggleSqlSolution(){
+  var ta = document.getElementById('sql-input');
+  if(ta) sqlState.draft = ta.value;
+  sqlState.showSolution = !sqlState.showSolution;
+  renderSqlExercise();
+}
+function runSql(){
+  var ex = sqlExByKey();
+  var ta = document.getElementById('sql-input');
+  var query = ta.value;
+  sqlState.draft = query;
+  var result;
+  try{ result = sqlRun(query); }
+  catch(e){ sqlState.lastResult = {error:e.message}; paintSqlResult(sqlState.lastResult); return; }
+  var ok = ex.orderMatters ? sameSequence(result.rows, ex.expectedRows) : sameMultiset(result.rows, ex.expectedRows);
+  var hint = null;
+  if(!ok && ex.expectedRows.length && result.columns.length !== ex.expectedRows[0].length){
+    hint = 'Seu SELECT trouxe '+result.columns.length+' coluna(s), mas o exercício pede '+ex.expectedRows[0].length+'. Confira quais colunas o enunciado manda selecionar.';
+  }
+  sqlState.lastResult = {columns:result.columns, rows:result.rows, ok:ok, hint:hint};
+  paintSqlResult(sqlState.lastResult);
+}
+function paintSqlResult(res){
+  var el = document.getElementById('sql-result');
+  if(!el) return;
+  if(res.error){
+    el.innerHTML = '<div class="explain show" style="border-left-color:var(--bad);color:var(--bad)">Erro: '+res.error+'</div>';
+    return;
+  }
+  var html = '<table class="mini-table result"><thead><tr>';
+  res.columns.forEach(function(c){ html += '<th>'+c+'</th>'; });
+  html += '</tr></thead><tbody>';
+  res.rows.forEach(function(r){
+    html += '<tr>';
+    r.forEach(function(v){ html += '<td>'+(v===null||v===undefined?'<i>NULL</i>':v)+'</td>'; });
+    html += '</tr>';
+  });
+  if(!res.rows.length) html += '<tr><td colspan="'+res.columns.length+'" style="text-align:center;color:var(--muted)">(sem linhas)</td></tr>';
+  html += '</tbody></table>';
+  html += '<p class="feedback '+(res.ok?'good':'bad')+'">'+(res.ok?'✅ Resultado correto — bateu com o esperado!':(res.hint?'❌ '+res.hint:'❌ Ainda não é isso. Revise a cláusula usada no exercício, ou dê uma olhada na solução.'))+'</p>';
+  el.innerHTML = html;
+}
+renderSqlPicker();
+
+/* ================= ALGORITMOS / LÓGICA DE PROGRAMAÇÃO ================= */
+/* ---- mini interpretador de pseudocódigo (subconjunto: atribuição, se/senao/fimse,
+   enquanto/fimenquanto, para/fimpara, vetores, retorne) ---- */
+function psTokenize(expr){
+  var toks = [];
+  var i=0, n=expr.length;
+  while(i<n){
+    var c = expr[i];
+    if(/\s/.test(c)){ i++; continue; }
+    if(/[0-9]/.test(c) || (c==='.' && /[0-9]/.test(expr[i+1]||''))){
+      var j=i; while(j<n && /[0-9.]/.test(expr[j])) j++;
+      toks.push({t:'num', v:parseFloat(expr.slice(i,j))}); i=j; continue;
+    }
+    if(c==='"' || c==="'"){
+      var quote=c; var j=i+1; var buf='';
+      while(j<n && expr[j]!==quote){ buf+=expr[j]; j++; }
+      toks.push({t:'str', v:buf}); i=j+1; continue;
+    }
+    if(/[A-Za-z_]/.test(c)){
+      var j=i; while(j<n && /[A-Za-z0-9_]/.test(expr[j])) j++;
+      var word = expr.slice(i,j);
+      var lw = word.toLowerCase();
+      if(lw==='verdadeiro') toks.push({t:'bool', v:true});
+      else if(lw==='falso') toks.push({t:'bool', v:false});
+      else toks.push({t:'ident', v:word});
+      i=j; continue;
+    }
+    if(c==='='&&expr[i+1]==='='){ toks.push({t:'op', v:'=='}); i+=2; continue; }
+    if(c==='!'&&expr[i+1]==='='){ toks.push({t:'op', v:'!='}); i+=2; continue; }
+    if(c==='<'&&expr[i+1]==='='){ toks.push({t:'op', v:'<='}); i+=2; continue; }
+    if(c==='>'&&expr[i+1]==='='){ toks.push({t:'op', v:'>='}); i+=2; continue; }
+    if('+-*/%()[],<>!'.indexOf(c)>-1){ toks.push({t:'op', v:c}); i++; continue; }
+    throw new Error('caractere inesperado na expressão: "'+c+'"');
+  }
+  return toks;
+}
+function psParseExpr(tokens){
+  var pos = 0;
+  function peek(){ return tokens[pos]; }
+  function next(){ return tokens[pos++]; }
+  function expectOp(v){ var t=next(); if(!t||t.t!=='op'||t.v!==v) throw new Error('esperado "'+v+'" na expressão'); }
+  function parseComparison(){
+    var left = parseAdditive();
+    var t = peek();
+    if(t && t.t==='op' && ['==','!=','<=','>=','<','>'].indexOf(t.v)>-1){
+      next();
+      var right = parseAdditive();
+      return {type:'bin', op:t.v, left:left, right:right};
+    }
+    return left;
+  }
+  function parseAdditive(){
+    var node = parseMultiplicative();
+    while(true){
+      var t = peek();
+      if(t && t.t==='op' && (t.v==='+'||t.v==='-')){
+        next();
+        var right = parseMultiplicative();
+        node = {type:'bin', op:t.v, left:node, right:right};
+      } else break;
+    }
+    return node;
+  }
+  function parseMultiplicative(){
+    var node = parseUnary();
+    while(true){
+      var t = peek();
+      if(t && t.t==='op' && (t.v==='*'||t.v==='/'||t.v==='%')){
+        next();
+        var right = parseUnary();
+        node = {type:'bin', op:t.v, left:node, right:right};
+      } else break;
+    }
+    return node;
+  }
+  function parseUnary(){
+    var t = peek();
+    if(t && t.t==='op' && (t.v==='-'||t.v==='!')){
+      next();
+      var operand = parseUnary();
+      return {type:'unary', op:t.v, operand:operand};
+    }
+    return parsePrimary();
+  }
+  function parsePrimary(){
+    var t = next();
+    if(!t) throw new Error('expressão incompleta');
+    if(t.t==='num') return {type:'lit', v:t.v};
+    if(t.t==='str') return {type:'lit', v:t.v};
+    if(t.t==='bool') return {type:'lit', v:t.v};
+    if(t.t==='ident'){
+      var name = t.v;
+      var nt = peek();
+      if(nt && nt.t==='op' && nt.v==='['){
+        next();
+        var idx = parseComparison();
+        expectOp(']');
+        return {type:'index', name:name, index:idx};
+      }
+      return {type:'var', name:name};
+    }
+    if(t.t==='op' && t.v==='('){
+      var inner = parseComparison();
+      expectOp(')');
+      return inner;
+    }
+    throw new Error('token inesperado na expressão');
+  }
+  var result = parseComparison();
+  if(pos < tokens.length) throw new Error('sobrou texto inesperado na expressão');
+  return result;
+}
+function psEvalExpr(node, env){
+  switch(node.type){
+    case 'lit': return node.v;
+    case 'var':
+      if(!(node.name in env)) throw new Error('variável não definida: '+node.name);
+      return env[node.name];
+    case 'index':
+      var arr = env[node.name];
+      if(!Array.isArray(arr)) throw new Error('variável "'+node.name+'" não é um vetor');
+      var idx = psEvalExpr(node.index, env);
+      return arr[idx];
+    case 'unary':
+      var v = psEvalExpr(node.operand, env);
+      if(node.op==='-') return -v;
+      if(node.op==='!') return !v;
+      break;
+    case 'bin':
+      var l = psEvalExpr(node.left, env), r = psEvalExpr(node.right, env);
+      switch(node.op){
+        case '+': return l+r;
+        case '-': return l-r;
+        case '*': return l*r;
+        case '/': return l/r;
+        case '%': return l%r;
+        case '==': return l===r;
+        case '!=': return l!==r;
+        case '<': return l<r;
+        case '>': return l>r;
+        case '<=': return l<=r;
+        case '>=': return l>=r;
+      }
+  }
+  throw new Error('nó de expressão desconhecido');
+}
+function psEval(exprStr, env){
+  var tokens = psTokenize(exprStr);
+  var ast = psParseExpr(tokens);
+  return psEvalExpr(ast, env);
+}
+function psParseLines(lines){
+  var root = [];
+  var stack = [];
+  function target(){
+    if(stack.length===0) return root;
+    var top = stack[stack.length-1];
+    return top.collecting==='else' ? top.node.elseBody : top.node.body;
+  }
+  lines.forEach(function(raw, lineNo){
+    var line = raw.trim();
+    if(!line || line.indexOf('//')===0) return;
+    var m;
+    if((m = line.match(/^se\s+(.+?)\s+entao$/i))){
+      var node = {type:'if', condRaw:m[1], body:[], elseBody:[]};
+      target().push(node);
+      stack.push({node:node, collecting:'body'});
+      return;
+    }
+    if(/^senao$/i.test(line)){
+      if(!stack.length || stack[stack.length-1].node.type!=='if') throw new Error('linha '+(lineNo+1)+': "senao" sem "se" correspondente');
+      stack[stack.length-1].collecting = 'else';
+      return;
+    }
+    if(/^fimse$/i.test(line)){
+      if(!stack.length || stack[stack.length-1].node.type!=='if') throw new Error('linha '+(lineNo+1)+': "fimse" sem "se" correspondente');
+      stack.pop();
+      return;
+    }
+    if((m = line.match(/^enquanto\s+(.+?)\s+faca$/i))){
+      var node2 = {type:'while', condRaw:m[1], body:[]};
+      target().push(node2);
+      stack.push({node:node2, collecting:'body'});
+      return;
+    }
+    if(/^fimenquanto$/i.test(line)){
+      if(!stack.length || stack[stack.length-1].node.type!=='while') throw new Error('linha '+(lineNo+1)+': "fimenquanto" sem "enquanto" correspondente');
+      stack.pop();
+      return;
+    }
+    if((m = line.match(/^para\s+([A-Za-z_]\w*)\s+de\s+(.+?)\s+ate\s+(.+?)(?:\s+passo\s+(.+?))?\s+faca$/i))){
+      var node3 = {type:'for', varName:m[1], fromRaw:m[2], toRaw:m[3], stepRaw:m[4]||'1', body:[]};
+      target().push(node3);
+      stack.push({node:node3, collecting:'body'});
+      return;
+    }
+    if(/^fimpara$/i.test(line)){
+      if(!stack.length || stack[stack.length-1].node.type!=='for') throw new Error('linha '+(lineNo+1)+': "fimpara" sem "para" correspondente');
+      stack.pop();
+      return;
+    }
+    if((m = line.match(/^retorne\s+(.+)$/i))){
+      target().push({type:'return', exprRaw:m[1].trim()});
+      return;
+    }
+    if((m = line.match(/^([A-Za-z_]\w*)(?:\[(.+?)\])?\s*=\s*(.+)$/))){
+      target().push({type:'assign', varName:m[1], indexRaw:m[2]||null, exprRaw:m[3].trim()});
+      return;
+    }
+    throw new Error('linha '+(lineNo+1)+': não entendi "'+line+'"');
+  });
+  if(stack.length){
+    var _m = {'if':'fimse','while':'fimenquanto','for':'fimpara'};
+    throw new Error('bloco não fechado: falta "'+_m[stack[stack.length-1].node.type]+'"');
+  }
+  return root;
+}
+function psExec(stmts, env, budget){
+  for(var i=0;i<stmts.length;i++){
+    var st = stmts[i];
+    budget.count++;
+    if(budget.count > budget.max) throw new Error('execução excedeu o limite de passos (possível loop infinito)');
+    if(st.type==='assign'){
+      var val = psEval(st.exprRaw, env);
+      if(st.indexRaw!=null){
+        var idx = psEval(st.indexRaw, env);
+        if(!Array.isArray(env[st.varName])) throw new Error('variável "'+st.varName+'" não é um vetor');
+        env[st.varName][idx] = val;
+      } else {
+        env[st.varName] = val;
+      }
+    } else if(st.type==='if'){
+      var cond = psEval(st.condRaw, env);
+      var r = psExec(cond ? st.body : st.elseBody, env, budget);
+      if(r && r.returned) return r;
+    } else if(st.type==='while'){
+      while(psEval(st.condRaw, env)){
+        budget.count++;
+        if(budget.count > budget.max) throw new Error('execução excedeu o limite de passos (possível loop infinito)');
+        var r2 = psExec(st.body, env, budget);
+        if(r2 && r2.returned) return r2;
+      }
+    } else if(st.type==='for'){
+      var from = psEval(st.fromRaw, env);
+      var to = psEval(st.toRaw, env);
+      var step = psEval(st.stepRaw, env);
+      if(step===0) throw new Error('passo do "para" não pode ser zero');
+      for(env[st.varName]=from; step>0 ? env[st.varName]<=to : env[st.varName]>=to; env[st.varName]+=step){
+        budget.count++;
+        if(budget.count > budget.max) throw new Error('execução excedeu o limite de passos (possível loop infinito)');
+        var r3 = psExec(st.body, env, budget);
+        if(r3 && r3.returned) return r3;
+      }
+    } else if(st.type==='return'){
+      return {returned:true, value: psEval(st.exprRaw, env)};
+    }
+  }
+  return null;
+}
+function psRun(code, inputEnv){
+  var lines = code.split('\n');
+  var program = psParseLines(lines);
+  var env = {};
+  Object.keys(inputEnv).forEach(function(k){ env[k] = Array.isArray(inputEnv[k]) ? inputEnv[k].slice() : inputEnv[k]; });
+  var budget = {count:0, max:200000};
+  var result = psExec(program, env, budget);
+  if(!result || !result.returned) throw new Error('o algoritmo terminou sem executar "retorne ..."');
+  return result.value;
+}
+
+/* ---- dados dos exercícios ---- */
+var ALGO_GROUP_INFO = {
+  cond:{label:"Condicional (se / senão)", eli5:"O \"se ... entao ... senao ... fimse\" decide qual caminho o algoritmo segue, testando uma condição. Só um dos dois blocos roda, nunca os dois."},
+  forAcc:{label:"Laço \"para\" + acumulador", eli5:"O \"para X de A ate B faca\" repete o bloco enquanto X vai de A até B. Combinado com uma variável que vai somando ou multiplicando a cada volta (o \"acumulador\"), resolve a maioria dos problemas de \"calcule o total/produto de uma sequência\"."},
+  vetor:{label:"Vetores", eli5:"Um vetor guarda vários valores na mesma variável, acessados por índice (vetor[0], vetor[1]...). Pra passear por todos os elementos, combina-se um \"para\" com o índice."},
+  whileGroup:{label:"Laço \"enquanto\"", eli5:"O \"enquanto <condição> faca\" repete o bloco enquanto a condição for verdadeira — ao contrário do \"para\", não se sabe de antemão quantas vezes vai repetir."},
+  pilha:{label:"Pilha (Estruturas de Dados)", eli5:"A pilha é LIFO (o último que entra é o primeiro que sai). Normalmente é representada por um vetor + uma variável \"topo\", que guarda o índice do elemento que está no topo (-1 = pilha vazia)."}
+};
+
+var ALGO_EXERCISES = [
+  {key:"cond-1", group:"cond", variant:"Par ou ímpar",
+   scenario:"Dado um número inteiro, informe se ele é par ou ímpar.",
+   task:"Você recebe a variável <code>n</code>. Faça <code>retorne \"par\"</code> ou <code>retorne \"impar\"</code>.",
+   hint:'se n % 2 == 0 entao\n  retorne "par"\nsenao\n  retorne "impar"\nfimse',
+   solution:'se n % 2 == 0 entao\n  retorne "par"\nsenao\n  retorne "impar"\nfimse',
+   tests:[{input:{n:4}, expected:"par"},{input:{n:7}, expected:"impar"},{input:{n:0}, expected:"par"}]},
+  {key:"cond-2", group:"cond", variant:"Maior de dois números",
+   scenario:"Dados dois números, retorne o maior deles.",
+   task:"Você recebe <code>a</code> e <code>b</code>. Retorne o maior dos dois.",
+   hint:'se a > b entao\n  retorne a\nsenao\n  retorne b\nfimse',
+   solution:'se a > b entao\n  retorne a\nsenao\n  retorne b\nfimse',
+   tests:[{input:{a:5,b:9}, expected:9},{input:{a:9,b:5}, expected:9},{input:{a:3,b:3}, expected:3}]},
+
+  {key:"foracc-1", group:"forAcc", variant:"Soma de 1 até N",
+   scenario:"Calcule a soma de todos os números inteiros de 1 até N.",
+   task:"Você recebe <code>n</code>. Retorne a soma de 1 até n.",
+   hint:'soma = 0\npara i de 1 ate n faca\n  soma = soma + i\nfimpara\nretorne soma',
+   solution:'soma = 0\npara i de 1 ate n faca\n  soma = soma + i\nfimpara\nretorne soma',
+   tests:[{input:{n:5}, expected:15},{input:{n:1}, expected:1},{input:{n:10}, expected:55}]},
+  {key:"foracc-2", group:"forAcc", variant:"Fatorial",
+   scenario:"Calcule o fatorial de um número N (N! = N × (N-1) × ... × 1, e 0! = 1).",
+   task:"Você recebe <code>n</code>. Retorne n!.",
+   hint:'resultado = 1\npara i de 1 ate n faca\n  resultado = resultado * i\nfimpara\nretorne resultado',
+   solution:'resultado = 1\npara i de 1 ate n faca\n  resultado = resultado * i\nfimpara\nretorne resultado',
+   tests:[{input:{n:5}, expected:120},{input:{n:0}, expected:1},{input:{n:4}, expected:24}]},
+
+  {key:"vetor-1", group:"vetor", variant:"Maior valor de um vetor",
+   scenario:"Dado um vetor de números, encontre o maior valor.",
+   task:"Você recebe <code>vetor</code> e <code>tamanho</code> (quantidade de elementos). Retorne o maior valor do vetor.",
+   hint:'maior = vetor[0]\npara i de 1 ate tamanho - 1 faca\n  se vetor[i] > maior entao\n    maior = vetor[i]\n  fimse\nfimpara\nretorne maior',
+   solution:'maior = vetor[0]\npara i de 1 ate tamanho - 1 faca\n  se vetor[i] > maior entao\n    maior = vetor[i]\n  fimse\nfimpara\nretorne maior',
+   tests:[{input:{vetor:[3,9,2,7], tamanho:4}, expected:9},{input:{vetor:[5], tamanho:1}, expected:5},{input:{vetor:[-3,-9,-1], tamanho:3}, expected:-1}]},
+  {key:"vetor-2", group:"vetor", variant:"Contar números pares",
+   scenario:"Dado um vetor de números, conte quantos deles são pares.",
+   task:"Você recebe <code>vetor</code> e <code>tamanho</code>. Retorne a quantidade de números pares.",
+   hint:'cont = 0\npara i de 0 ate tamanho - 1 faca\n  se vetor[i] % 2 == 0 entao\n    cont = cont + 1\n  fimse\nfimpara\nretorne cont',
+   solution:'cont = 0\npara i de 0 ate tamanho - 1 faca\n  se vetor[i] % 2 == 0 entao\n    cont = cont + 1\n  fimse\nfimpara\nretorne cont',
+   tests:[{input:{vetor:[1,2,3,4,5,6], tamanho:6}, expected:3},{input:{vetor:[1,3,5], tamanho:3}, expected:0},{input:{vetor:[2,4,6,8], tamanho:4}, expected:4}]},
+
+  {key:"while-1", group:"whileGroup", variant:"Somar até encontrar um negativo",
+   scenario:"Você recebe uma lista de números que termina com um valor negativo (um \"sentinela\"). Some todos os números ANTES do negativo, parando assim que encontrar o negativo.",
+   task:"Você recebe <code>vetor</code>. Retorne a soma dos números até (sem incluir) o primeiro valor negativo.",
+   hint:'soma = 0\ni = 0\nenquanto vetor[i] >= 0 faca\n  soma = soma + vetor[i]\n  i = i + 1\nfimenquanto\nretorne soma',
+   solution:'soma = 0\ni = 0\nenquanto vetor[i] >= 0 faca\n  soma = soma + vetor[i]\n  i = i + 1\nfimenquanto\nretorne soma',
+   tests:[{input:{vetor:[5,3,8,-1]}, expected:16},{input:{vetor:[-1]}, expected:0},{input:{vetor:[1,1,1,1,-5]}, expected:4}]},
+
+  {key:"pilha-1", group:"pilha", variant:"Empilhar (push)",
+   scenario:"Uma pilha é representada por um vetor + uma variável \"topo\" (índice do elemento no topo; -1 significa pilha vazia). Empilhar é inserir um novo valor no topo.",
+   task:"Você recebe <code>pilha</code> (vetor), <code>topo</code> e <code>valor</code> (o que empilhar). Atualize <code>topo</code> e <code>pilha</code>, e retorne o vetor <code>pilha</code> inteiro depois do empilhamento.",
+   hint:'topo = topo + 1\npilha[topo] = valor\nretorne pilha',
+   solution:'topo = topo + 1\npilha[topo] = valor\nretorne pilha',
+   tests:[{input:{pilha:[10,20], topo:1, valor:99}, expected:[10,20,99]},{input:{pilha:[], topo:-1, valor:7}, expected:[7]}]},
+  {key:"pilha-2", group:"pilha", variant:"Desempilhar (pop)",
+   scenario:"Desempilhar é remover e devolver o valor que está no topo da pilha.",
+   task:"Você recebe <code>pilha</code> (vetor) e <code>topo</code>. Retorne o valor que estava no topo (não precisa remover de verdade do vetor, só devolver o valor).",
+   hint:'retorne pilha[topo]',
+   solution:'valorRemovido = pilha[topo]\ntopo = topo - 1\nretorne valorRemovido',
+   tests:[{input:{pilha:[10,20,99], topo:2}, expected:99},{input:{pilha:[5], topo:0}, expected:5}]}
+];
+
+/* ---- UI ---- */
+var algoState = { ex:null, draft:'', lastResult:null, showSolution:false };
+
+function escapeHtml(s){
+  return String(s).replace(/[&<>"']/g, function(c){
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+  });
+}
+function fmtVal(v){
+  if(v===null||v===undefined) return '<i>NULL</i>';
+  if(Array.isArray(v)) return '['+v.map(function(x){return escapeHtml(x);}).join(', ')+']';
+  if(typeof v === 'string') return '"'+escapeHtml(v)+'"';
+  return escapeHtml(v);
+}
+function renderTestCasesTable(ex){
+  var inputKeys = Object.keys(ex.tests[0].input);
+  var html = '<table class="mini-table"><thead><tr>';
+  inputKeys.forEach(function(k){ html += '<th>'+k+'</th>'; });
+  html += '<th>saída esperada</th></tr></thead><tbody>';
+  ex.tests.forEach(function(tc){
+    html += '<tr>';
+    inputKeys.forEach(function(k){ html += '<td>'+fmtVal(tc.input[k])+'</td>'; });
+    html += '<td>'+fmtVal(tc.expected)+'</td></tr>';
+  });
+  html += '</tbody></table>';
+  return html;
+}
+function renderAlgoPicker(){
+  var html = '<p class="hint">Escolha um tipo de estrutura e depois um exercício. Você recebe as entradas prontas, escreve o algoritmo em pseudocódigo e o app executa de verdade pra conferir a saída.</p>';
+  var order = ['cond','forAcc','vetor','whileGroup','pilha'];
+  order.forEach(function(g){
+    var info = ALGO_GROUP_INFO[g];
+    var exs = ALGO_EXERCISES.filter(function(e){return e.group===g;});
+    html += '<p style="font-weight:600;margin:14px 0 6px">'+info.label+'</p>';
+    html += '<div class="chips">';
+    exs.forEach(function(ex){
+      html += '<button class="chip" aria-pressed="'+(algoState.ex===ex.key)+'" onclick="pickAlgoEx(\''+ex.key+'\')">'+
+              '<span class="dot" style="background:hsl('+CATS.algoritmos.hue+',55%,45%)"></span>'+ex.variant+'</button>';
+    });
+    html += '</div>';
+  });
+  html += '<div id="algo-body"></div>';
+  document.getElementById('panel-algo').innerHTML = html;
+  if(algoState.ex) renderAlgoExercise();
+}
+function pickAlgoEx(key){
+  algoState.ex = key;
+  algoState.draft = '';
+  algoState.lastResult = null;
+  algoState.showSolution = false;
+  renderAlgoPicker();
+}
+function algoExByKey(){ return ALGO_EXERCISES.filter(function(e){return e.key===algoState.ex;})[0]; }
+function renderAlgoExercise(){
+  var ex = algoExByKey();
+  var body = document.getElementById('algo-body');
+  if(!ex || !body) return;
+  var info = ALGO_GROUP_INFO[ex.group];
+  var html = '<div class="card">';
+  html += '<div class="q-meta"><span class="tag">'+info.label+' · '+ex.variant+'</span></div>';
+  html += '<p class="q-context">'+info.eli5+'</p>';
+  html += '<div class="q-statements"><div><b>Problema:</b> '+ex.scenario+'</div></div>';
+  html += '<p class="q-question" style="margin-top:14px">'+ex.task+'</p>';
+  html += '<p class="mini-table-name">Casos de teste</p>';
+  html += renderTestCasesTable(ex);
+  html += '<textarea id="algo-input" class="sql-input" style="min-height:140px" placeholder="// escreva seu algoritmo aqui">'+(algoState.draft||'')+'</textarea>';
+  html += '<div class="row" style="margin-top:10px"><button class="btn" onclick="runAlgo()">Executar</button>'+
+          '<button class="btn ghost" onclick="toggleAlgoSolution()">'+(algoState.showSolution?'Esconder solução':'Ver solução')+'</button></div>';
+  if(algoState.showSolution){
+    html += '<div class="explain show" style="margin-top:12px"><b>Uma solução possível:</b><br><code style="white-space:pre-wrap">'+ex.solution+'</code></div>';
+  }
+  html += '<div id="algo-result"></div>';
+  html += '</div>';
+  body.innerHTML = html;
+  if(algoState.lastResult) paintAlgoResult(algoState.lastResult, ex);
+}
+function toggleAlgoSolution(){
+  var ta = document.getElementById('algo-input');
+  if(ta) algoState.draft = ta.value;
+  algoState.showSolution = !algoState.showSolution;
+  renderAlgoExercise();
+}
+function runAlgo(){
+  var ex = algoExByKey();
+  var ta = document.getElementById('algo-input');
+  var code = ta.value;
+  algoState.draft = code;
+  var rows = [];
+  var allOk = true;
+  ex.tests.forEach(function(tc){
+    var actual, error;
+    try{ actual = psRun(code, tc.input); }
+    catch(e){ error = e.message; }
+    var ok = error===undefined && JSON.stringify(actual)===JSON.stringify(tc.expected);
+    if(!ok) allOk = false;
+    rows.push({input:tc.input, expected:tc.expected, actual:actual, error:error, ok:ok});
+  });
+  algoState.lastResult = {rows:rows, ok:allOk};
+  paintAlgoResult(algoState.lastResult, ex);
+}
+function paintAlgoResult(res, ex){
+  var el = document.getElementById('algo-result');
+  if(!el) return;
+  var inputKeys = Object.keys(ex.tests[0].input);
+  var html = '<table class="mini-table result"><thead><tr>';
+  inputKeys.forEach(function(k){ html += '<th>'+k+'</th>'; });
+  html += '<th>esperado</th><th>obtido</th><th></th></tr></thead><tbody>';
+  res.rows.forEach(function(r){
+    html += '<tr>';
+    inputKeys.forEach(function(k){ html += '<td>'+fmtVal(r.input[k])+'</td>'; });
+    html += '<td>'+fmtVal(r.expected)+'</td>';
+    html += '<td>'+(r.error? '<span style="color:var(--bad)">erro</span>' : fmtVal(r.actual))+'</td>';
+    html += '<td>'+(r.ok?'✅':'❌')+'</td>';
+    html += '</tr>';
+  });
+  html += '</tbody></table>';
+  if(res.rows.some(function(r){return r.error;})){
+    var firstErr = res.rows.filter(function(r){return r.error;})[0].error;
+    html += '<div class="explain show" style="margin-top:10px;border-left-color:var(--bad);color:var(--bad)">Erro: '+escapeHtml(firstErr)+'</div>';
+  }
+  html += '<p class="feedback '+(res.ok?'good':'bad')+'">'+(res.ok?'✅ Passou em todos os casos de teste!':'❌ Ainda não passa em todos os casos. Confira a lógica, ou dê uma olhada na solução.')+'</p>';
+  el.innerHTML = html;
+}
+renderAlgoPicker();
+</script>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function(){
+    navigator.serviceWorker.register('sw.js').catch(function(e){ console.warn('SW não registrado:', e); });
+  });
+}
+</script>
+</body>
+</html>
